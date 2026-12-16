@@ -1,3 +1,4 @@
+import { CONTACT_EMAIL } from "@/lib/brand";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -77,7 +78,7 @@ export function ContactForm({ sourcePage = "paraplanning" }: ContactFormProps) {
     } catch (error: any) {
       console.error("Contact form error:", error);
       toast.error("Failed to send message", {
-        description: "Please try again or email us directly at support@flowpulse.co.uk",
+        description: `Please try again or email us directly at ${CONTACT_EMAIL}`,
       });
     } finally {
       setIsSubmitting(false);

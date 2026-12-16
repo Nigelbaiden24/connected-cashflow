@@ -1,3 +1,4 @@
+import { PARENT_BRAND } from "@/lib/brand";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -843,6 +844,7 @@ export default function AdminDashboard() {
           <div className="flex flex-col h-full bg-gradient-to-b from-white to-slate-50">
             <div className="px-4 py-4 border-b border-slate-200/60">
               <h2 className="text-base font-bold text-slate-900">FlowPulse Admin</h2>
+              <p className="text-[11px] text-slate-500">by {PARENT_BRAND}</p>
               <p className="text-xs text-slate-500 mt-0.5">Mobile navigation</p>
             </div>
             <nav className="flex-1 overflow-y-auto p-2 space-y-1">

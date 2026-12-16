@@ -1,3 +1,4 @@
+import { BrandName } from "@/components/brand/BrandName";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { getAuthRedirectOrigin } from "@/lib/native";
@@ -96,7 +97,7 @@ export function ResearchAuthDialog({ open, onOpenChange, redirectPath, reportTit
             <div className="relative">
               <div className="flex items-center gap-2.5">
                 <img src={flowpulseLogo} alt="FlowPulse" className="h-8" />
-                <span className="font-semibold tracking-tight">FlowPulse</span>
+                <BrandName className="font-semibold tracking-tight" />
               </div>
               <div className="mt-12">
                 <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] uppercase tracking-widest text-amber-300">

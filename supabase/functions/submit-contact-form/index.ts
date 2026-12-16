@@ -81,13 +81,13 @@ const handler = async (req: Request): Promise<Response> => {
 
     // Send confirmation email to user
     const confirmationHtml = `
-      <h2>Thank you for contacting FlowPulse</h2>
+      <h2>Thank you for contacting FlowPulse by Stanford Berkswell</h2>
       <p>Dear ${name},</p>
       <p>We have received your inquiry and will get back to you as soon as possible.</p>
       <p>A member of our team will review your message and respond within 24 hours.</p>
       <br>
       <p>Best regards,</p>
-      <p><strong>The FlowPulse Team</strong></p>
+      <p><strong>The FlowPulse team at Stanford Berkswell</strong></p>
       <hr>
       <p style="color: #666; font-size: 12px;">This is an automated confirmation email.</p>
     `;

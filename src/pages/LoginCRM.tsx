@@ -1,3 +1,4 @@
+import { BRAND_FULL } from "@/lib/brand";
  import { useState } from "react";
  import { useNavigate } from "react-router-dom";
  import { Button } from "@/components/ui/button";
@@ -112,7 +113,7 @@
          </div>
          
          <div className="relative z-10 text-sm text-blue-100">
-           © 2024 FlowPulse CRM. All rights reserved.
+           © {new Date().getFullYear()} {BRAND_FULL}. All rights reserved.
          </div>
        </div>
  

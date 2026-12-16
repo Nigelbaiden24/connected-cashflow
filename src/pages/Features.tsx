@@ -1,3 +1,4 @@
+import { BrandName } from "@/components/brand/BrandName";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -135,7 +136,7 @@ export default function Features() {
         <div className="container mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
             <img src={flowpulseLogo} alt="FlowPulse" className="h-10" />
-            <span className="font-bold text-xl">FlowPulse</span>
+            <BrandName className="font-bold text-xl" />
           </div>
 
           {/* Mobile Menu */}
@@ -149,7 +150,7 @@ export default function Features() {
               <SheetHeader>
                 <SheetTitle className="flex items-center gap-2">
                   <img src={flowpulseLogo} alt="FlowPulse" className="h-8" />
-                  FlowPulse
+                  <BrandName />
                 </SheetTitle>
               </SheetHeader>
               <Separator className="my-4" />

@@ -1,3 +1,5 @@
+import { BRAND_FULL, PARENT_URL, CONTACT_EMAIL } from "@/lib/brand";
+import { BrandName } from "@/components/brand/BrandName";
 import laptopNotificationImg from "@/assets/laptop-notification-alert.webp";
 import iphoneSmsImg from "@/assets/iphone-sms-alert.jpg";
 import { Button } from "@/components/ui/button";
@@ -257,7 +259,7 @@ const Index = () => {
         <div className="container mx-auto px-6 py-4 flex items-center relative">
           <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
             <img src={flowpulseLogo} alt="FlowPulse" className="h-10" />
-            <span className="font-bold text-xl">FlowPulse</span>
+            <BrandName className="font-bold text-xl" />
           </div>
 
           {/* Mobile Menu */}
@@ -271,7 +273,7 @@ const Index = () => {
               <SheetHeader>
                 <SheetTitle className="flex items-center gap-2">
                   <img src={flowpulseLogo} alt="FlowPulse" className="h-8" />
-                  FlowPulse
+                  <BrandName />
                 </SheetTitle>
               </SheetHeader>
               <Separator className="my-4" />
@@ -514,8 +516,8 @@ const Index = () => {
             <h1 className="text-3xl md:text-5xl lg:text-6xl font-bold tracking-tight text-white drop-shadow-2xl">
               <span className="font-space-grotesk bg-gradient-to-r from-blue-300 via-cyan-300 to-green-300 bg-clip-text text-transparent animate-gradient drop-shadow-lg">
                 FlowPulse
-              </span>
-              <span>: Powering the next generation of private market growth</span>
+              </span>{" "}
+              <span>by Stanford Berkswell: Powering the next generation of private market growth</span>
             </h1>
             
             <p className="text-base md:text-lg text-blue-50/90 max-w-2xl mx-auto drop-shadow-lg font-medium">
@@ -817,7 +819,7 @@ const Index = () => {
                 For support inquiries, please contact us at:
               </p>
               <p className="text-lg tracking-tight text-foreground">
-                support@flowpulse.co.uk
+                {CONTACT_EMAIL}
               </p>
               <p className="text-sm text-muted-foreground">
                 We typically respond within 24 hours during business days
@@ -876,10 +878,10 @@ const Index = () => {
           <div className="flex flex-col md:flex-row items-center justify-between gap-4 mb-6">
             <div className="flex items-center gap-3">
               <img src={flowpulseLogo} alt="FlowPulse" className="h-8" />
-              <span className="font-semibold">FlowPulse</span>
+              <BrandName className="font-semibold" />
             </div>
             <p className="text-sm text-muted-foreground">
-              © 2024 FlowPulse. Enterprise workflow intelligence.
+              © {new Date().getFullYear()} {BRAND_FULL} · <a href={PARENT_URL} className="underline-offset-4 hover:underline">stanfordberkswell.co.uk</a>
             </p>
           </div>
           
@@ -887,7 +889,7 @@ const Index = () => {
           <div className="border-t pt-6">
             <div className="max-w-4xl mx-auto">
               <p className="text-xs text-muted-foreground leading-relaxed text-center">
-                <strong>Important Notice:</strong> FlowPulse is a technology platform providing software tools for information, research, and workflow management purposes only. FlowPulse is not authorised or regulated by the Financial Conduct Authority (FCA) or any other financial regulatory body. We do not provide financial advice, investment advice, or any other regulated financial services. Nothing on this platform constitutes a personal recommendation or advice on the merits of any transaction or investment. Any information provided is for general informational purposes only and should not be relied upon when making investment decisions. You should seek independent financial advice from a suitably qualified and FCA-authorised adviser before making any investment decisions. Past performance is not indicative of future results. The value of investments can go down as well as up, and you may get back less than you invest.
+                <strong>Important Notice:</strong> FlowPulse by Stanford Berkswell is a technology platform providing software tools for information, research, and workflow management purposes only. Neither FlowPulse nor Stanford Berkswell is authorised or regulated by the Financial Conduct Authority (FCA) or any other financial regulatory body. We do not provide financial advice, investment advice, or any other regulated financial services. Nothing on this platform constitutes a personal recommendation or advice on the merits of any transaction or investment. Any information provided is for general informational purposes only and should not be relied upon when making investment decisions. You should seek independent financial advice from a suitably qualified and FCA-authorised adviser before making any investment decisions. Past performance is not indicative of future results. The value of investments can go down as well as up, and you may get back less than you invest.
               </p>
             </div>
           </div>

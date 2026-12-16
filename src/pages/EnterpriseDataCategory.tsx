@@ -1,3 +1,4 @@
+import { BrandName } from "@/components/brand/BrandName";
 import { useEffect, useState, useMemo } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -406,7 +407,7 @@ export default function EnterpriseDataCategory() {
         <div className="container mx-auto px-6 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2">
             <img src={flowpulseLogo} alt="FlowPulse" className="h-8 w-8" />
-            <span className="font-bold">FlowPulse</span>
+            <BrandName className="font-bold" />
           </Link>
           <Button variant="ghost" size="sm" onClick={() => navigate("/")}>
             <ArrowLeft className="h-4 w-4 mr-2" /> Back to home

@@ -1,3 +1,4 @@
+import { PARENT_BRAND } from "@/lib/brand";
 import { NavLink, useLocation } from "react-router-dom";
 import { memo } from "react";
 import { TranslatedText } from "./TranslatedText";
@@ -164,6 +165,7 @@ export const BusinessSidebar = memo(function BusinessSidebar({ userEmail, onLogo
           {!isCollapsed && (
             <div className="flex flex-col overflow-hidden">
               <TranslatedText as="span" className="text-sm font-semibold truncate">FlowPulse</TranslatedText>
+              <span className="truncate text-[11px] text-sidebar-foreground/80">by {PARENT_BRAND}</span>
               <TranslatedText as="span" className="text-xs text-sidebar-foreground/70 truncate">Business Platform</TranslatedText>
             </div>
           )}

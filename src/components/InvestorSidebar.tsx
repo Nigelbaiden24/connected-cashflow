@@ -1,3 +1,4 @@
+import { PARENT_BRAND } from "@/lib/brand";
 import { memo, useState, useCallback, useMemo, useEffect } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { PlatformSearch, buildSearchableRoutes } from "./PlatformSearch";
@@ -146,6 +147,7 @@ export const InvestorSidebar = memo(function InvestorSidebar({ userEmail, onLogo
               <h2 className="text-lg font-bold bg-gradient-to-r from-white to-slate-300 bg-clip-text text-transparent truncate">
                 FlowPulse
               </h2>
+              <p className="truncate text-[11px] font-medium text-white/80">by {PARENT_BRAND}</p>
               <div className="flex items-center gap-1.5">
                 <Sparkles className="h-3 w-3 text-primary" />
                 <p className="text-xs text-slate-400 truncate">Investor Portal</p>

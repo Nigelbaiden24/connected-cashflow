@@ -1,3 +1,4 @@
+import { BRAND_FULL } from "@/lib/brand";
 import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -103,7 +104,7 @@ export function MFAEnrollment({ onSuccess, onCancel }: MFAEnrollmentProps) {
             <img src={flowpulseLogo} alt="FlowPulse" className="h-12 mb-8" />
             <h1 className="text-3xl font-bold mb-4">Secure Your Account</h1>
             <p className="text-lg text-blue-100">
-              Two-factor authentication is required for all FlowPulse Finance accounts.
+              Two-factor authentication is required for all FlowPulse accounts.
             </p>
           </div>
           <div className="hidden lg:block space-y-6">
@@ -136,7 +137,7 @@ export function MFAEnrollment({ onSuccess, onCancel }: MFAEnrollmentProps) {
             </div>
           </div>
           <div className="hidden lg:block text-sm text-blue-100">
-            © 2024 FlowPulse Finance. All rights reserved.
+            © {new Date().getFullYear()} {BRAND_FULL}. All rights reserved.
           </div>
         </div>
 
@@ -264,7 +265,7 @@ export function MFAEnrollment({ onSuccess, onCancel }: MFAEnrollmentProps) {
           </div>
         </div>
         <div className="hidden lg:block text-sm text-blue-100">
-          © 2024 FlowPulse Finance. All rights reserved.
+          © {new Date().getFullYear()} {BRAND_FULL}. All rights reserved.
         </div>
       </div>
 

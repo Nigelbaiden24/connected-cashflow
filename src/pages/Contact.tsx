@@ -1,3 +1,5 @@
+import { CONTACT_EMAIL } from "@/lib/brand";
+import { BrandName } from "@/components/brand/BrandName";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -139,9 +141,7 @@ const Contact = () => {
                 alt="FlowPulse" 
                 className="h-10 w-auto drop-shadow-md"
               />
-              <span className="text-2xl font-bold bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent">
-                FlowPulse
-              </span>
+              <BrandName className="text-2xl font-bold bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent" />
             </div>
             <Button
               variant="ghost"
@@ -196,10 +196,10 @@ const Contact = () => {
                     <div className="space-y-1">
                       <p className="text-sm font-semibold">Email</p>
                       <a 
-                        href="mailto:support@flowpulse.co.uk"
+                        href={`mailto:${CONTACT_EMAIL}`}
                         className="text-base text-blue-600 hover:underline font-medium"
                       >
-                        support@flowpulse.co.uk
+                        {CONTACT_EMAIL}
                       </a>
                     </div>
                   </div>

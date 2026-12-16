@@ -1,3 +1,4 @@
+import { BrandName } from "@/components/brand/BrandName";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,7 @@ const About = () => {
             onClick={() => navigate("/")}
           >
             <img src={flowpulseLogo} alt="FlowPulse" className="h-10" />
-            <span className="font-bold text-xl">FlowPulse</span>
+            <BrandName className="font-bold text-xl" />
           </div>
 
           {/* Mobile Menu */}
@@ -57,7 +58,7 @@ const About = () => {
               <SheetHeader>
                 <SheetTitle className="flex items-center gap-2">
                   <img src={flowpulseLogo} alt="FlowPulse" className="h-8" />
-                  FlowPulse
+                  <BrandName />
                 </SheetTitle>
               </SheetHeader>
               <Separator className="my-4" />

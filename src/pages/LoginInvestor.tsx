@@ -1,3 +1,4 @@
+import { BrandName } from "@/components/brand/BrandName";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -174,7 +175,7 @@ const LoginInvestor = ({ onLogin }: LoginInvestorProps) => {
         <div>
           <div className="flex items-center gap-3 mb-4 lg:mb-8 cursor-pointer hover:opacity-80 transition-opacity" onClick={() => navigate("/")}>
             <img src={flowpulseLogo} alt="FlowPulse Logo" className="h-10 w-10" />
-            <span className="text-2xl font-bold">FlowPulse Investor</span>
+            <BrandName product="Investor" className="text-2xl font-bold" />
           </div>
           <h1 className="text-2xl lg:text-4xl font-bold mb-2 lg:mb-4">
             Your Global Investment Portal

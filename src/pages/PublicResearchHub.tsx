@@ -1,3 +1,4 @@
+import { BrandName } from "@/components/brand/BrandName";
 import { useEffect, useState, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -155,7 +156,7 @@ export default function PublicResearchHub({ initialTab = "stock", platformAccess
         <div className="container mx-auto px-4 py-4 flex items-center justify-between relative">
           <button onClick={() => navigate("/")} className="flex items-center gap-2.5">
             <img src={flowpulseLogo} alt="FlowPulse" className="h-8" />
-            <span className="font-semibold tracking-tight text-slate-900">FlowPulse</span>
+            <BrandName className="font-semibold tracking-tight text-slate-900" />
             <Badge variant="outline" className="ml-2 border-slate-200 text-[10px] uppercase tracking-widest text-slate-500">
               Research
             </Badge>

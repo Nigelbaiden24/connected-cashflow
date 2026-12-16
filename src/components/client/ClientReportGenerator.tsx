@@ -1,3 +1,4 @@
+import { BRAND_FULL } from "@/lib/brand";
 import { useState, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -1739,12 +1740,12 @@ export function ClientReportGenerator({ client, goals, portfolioHoldings, format
     ` : ''}
 
     <div class="footer">
-      <p><strong>FlowPulse Financial Planning Platform</strong></p>
+      <p><strong>${BRAND_FULL}</strong></p>
       <p>Report generated on ${currentDate}</p>
       <div class="disclaimer">
         <p><strong>Important Notice:</strong> This report is for informational purposes only and does not constitute financial advice. The projections and analyses contained herein are based on the information provided and various assumptions which may not reflect actual future results. Past performance is not indicative of future results. Investment values can fall as well as rise, and you may get back less than you invested.</p>
         <p style="margin-top: 8px;">Before making any financial decisions, please consult with a qualified financial adviser who can provide personalised advice based on your individual circumstances. This document is confidential and intended solely for the use of the individual or entity to whom it is addressed.</p>
-        <p style="margin-top: 8px;">FlowPulse is authorised and regulated by the Financial Conduct Authority. FCA Reference Number: 123456.</p>
+        <p style="margin-top: 8px;">This report was prepared with software from ${BRAND_FULL}, which is not authorised or regulated by the Financial Conduct Authority.</p>
       </div>
     </div>
   </div>

@@ -1,3 +1,4 @@
+import { BrandName } from "@/components/brand/BrandName";
 import { useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { 
@@ -213,7 +214,7 @@ export function MobileMenu({ platform = "business", userEmail = "" }: MobileMenu
           <div className="flex items-center gap-3">
             <img src={flowpulseLogo} alt="FlowPulse" className="h-10 w-10 rounded-lg" />
             <div className="flex flex-col">
-              <span className="text-white font-semibold">FlowPulse</span>
+              <BrandName className="text-white font-semibold" />
               <span className="text-white/80 text-sm capitalize">{platform} Platform</span>
             </div>
           </div>

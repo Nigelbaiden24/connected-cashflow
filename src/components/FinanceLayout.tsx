@@ -1,3 +1,4 @@
+import { BRAND_FULL } from "@/lib/brand";
 import { Fragment, ReactNode, useState, memo } from "react";
 import { Outlet } from "react-router-dom";
 import { AppSidebar } from "./AppSidebar";
@@ -46,7 +47,7 @@ export const FinanceLayout = memo(function FinanceLayout({ children, userEmail, 
           {!hideHeader && (
             <MobileHeader
               title={profile.first_name ? `Welcome back, ${profile.first_name}` : "FlowPulse Finance"}
-              subtitle="FlowPulse Finance"
+              subtitle={BRAND_FULL}
               userEmail={userEmail}
               userName={profile.full_name || profile.first_name || undefined}
               avatarUrl={profile.avatar_url || undefined}

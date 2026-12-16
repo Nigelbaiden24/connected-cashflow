@@ -1,3 +1,4 @@
+import { BRAND_FULL } from "@/lib/brand";
 import { Fragment, ReactNode, useState, memo } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { InvestorSidebar } from "./InvestorSidebar";
@@ -47,7 +48,7 @@ export const InvestorLayout = memo(function InvestorLayout({ children, userEmail
           {/* Enterprise Mobile Header */}
           <MobileHeader
             title={profile.first_name ? `Welcome back, ${profile.first_name}` : "FlowPulse Investor"}
-            subtitle="FlowPulse Investor"
+            subtitle={BRAND_FULL}
             userEmail={userEmail}
             onLogout={onLogout}
             variant="investor"

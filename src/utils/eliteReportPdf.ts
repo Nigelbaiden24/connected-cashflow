@@ -1,3 +1,4 @@
+import { BRAND_FULL } from "@/lib/brand";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import logo from "@/assets/flowpulse-logo.png";
@@ -423,7 +424,7 @@ export const generateEliteReport = async (report: EliteReport, opts: Options): P
     doc.setDrawColor(...RULE); doc.setLineWidth(0.5);
     doc.line(margin, pageH - 40, pageW - margin, pageH - 40);
     doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...MUTED);
-    doc.text(`FlowPulse Research · ${platformLabel} · Not personal investment advice`, margin, pageH - 28);
+    doc.text(`${BRAND_FULL} · Research · Not personal investment advice`, margin, pageH - 28);
     doc.text(`Page ${p} of ${total}`, pageW - margin, pageH - 28, { align: "right" });
   }
 

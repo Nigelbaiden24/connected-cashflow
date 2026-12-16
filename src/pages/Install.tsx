@@ -1,3 +1,4 @@
+import { BRAND_FULL } from "@/lib/brand";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -60,7 +61,7 @@ const Install = () => {
           <div className="flex justify-center mb-4">
             <img src={flowpulseLogo} alt="FlowPulse" className="h-16 w-16" />
           </div>
-          <CardTitle className="text-2xl">Install FlowPulse</CardTitle>
+          <CardTitle className="text-2xl">Install {BRAND_FULL}</CardTitle>
           <CardDescription>
             Get the best experience with our mobile app
           </CardDescription>

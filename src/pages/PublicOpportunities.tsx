@@ -1,3 +1,5 @@
+import { BRAND_FULL } from "@/lib/brand";
+import { BrandName } from "@/components/brand/BrandName";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -224,7 +226,7 @@ export default function PublicOpportunities() {
         <div className="container mx-auto px-4 py-4 flex items-center justify-between relative">
           <button onClick={() => navigate("/")} className="flex items-center gap-2.5">
             <img src={flowpulseLogo} alt="FlowPulse" className="h-8" />
-            <span className="font-semibold tracking-tight text-slate-900">FlowPulse</span>
+            <BrandName className="font-semibold tracking-tight text-slate-900" />
             <Badge variant="outline" className="ml-2 hidden border-slate-200 text-[10px] uppercase tracking-widest text-slate-500 sm:inline-flex">
               Intelligence
             </Badge>
@@ -252,7 +254,7 @@ export default function PublicOpportunities() {
       <section className="container mx-auto px-4 pt-16 pb-10 text-center">
         <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-1.5 text-xs text-slate-600 backdrop-blur">
           <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
-          FlowPulse Intelligence · Curated opportunities desk
+          {BRAND_FULL} · Curated opportunities desk
         </div>
         <h1 className="mt-6 text-5xl md:text-6xl font-bold tracking-tight text-slate-900">
           Institutional{" "}

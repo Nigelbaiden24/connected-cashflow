@@ -1,3 +1,5 @@
+import { BRAND_FULL } from "@/lib/brand";
+import { BrandName } from "@/components/brand/BrandName";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -78,7 +80,7 @@ export default function AdminLogin() {
               onClick={() => navigate("/")}
             />
             <div>
-              <span className="font-bold text-2xl tracking-tight">FlowPulse</span>
+              <BrandName className="font-bold text-2xl tracking-tight" />
               <span className="block text-xs text-primary font-medium tracking-widest uppercase">Admin Portal</span>
             </div>
           </div>
@@ -124,7 +126,7 @@ export default function AdminLogin() {
         </div>
 
         <div className="relative z-10 text-xs text-slate-500">
-          © {new Date().getFullYear()} FlowPulse. All rights reserved.
+          © {new Date().getFullYear()} {BRAND_FULL}. All rights reserved.
         </div>
       </div>
 
@@ -142,6 +144,7 @@ export default function AdminLogin() {
               className="h-12 mx-auto mb-3 cursor-pointer"
               onClick={() => navigate("/")}
             />
+            <p className="text-base font-bold">{BRAND_FULL}</p>
             <span className="text-xs text-primary font-medium tracking-widest uppercase">Admin Portal</span>
           </div>
 

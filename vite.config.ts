@@ -21,9 +21,9 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       includeAssets: ['flowpulse-logo.png', 'robots.txt'],
       manifest: {
-        name: 'FlowPulse - Workflow Intelligence Platform',
+        name: 'FlowPulse by Stanford Berkswell',
         short_name: 'FlowPulse',
-        description: 'Advanced business and wealth management platform with AI-powered automation, analytics, and compliance management',
+        description: 'Research reports, market intelligence and alternative asset opportunities. Information only, not financial advice.',
         theme_color: '#1a1f2e',
         background_color: '#0a0f1e',
         display: 'standalone',

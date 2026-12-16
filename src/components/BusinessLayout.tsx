@@ -1,3 +1,4 @@
+import { BRAND_FULL } from "@/lib/brand";
 import { ReactNode, useState, memo } from "react";
 import { Outlet } from "react-router-dom";
 import { BusinessSidebar } from "./BusinessSidebar";
@@ -41,7 +42,7 @@ export const BusinessLayout = memo(function BusinessLayout({ children, userEmail
           {!hideHeader && (
             <MobileHeader
               title={profile.first_name ? `Welcome back, ${profile.first_name}` : "FlowPulse Business"}
-              subtitle="FlowPulse Business"
+              subtitle={BRAND_FULL}
               userEmail={userEmail}
               userName={profile.full_name || profile.first_name || undefined}
               avatarUrl={profile.avatar_url || undefined}

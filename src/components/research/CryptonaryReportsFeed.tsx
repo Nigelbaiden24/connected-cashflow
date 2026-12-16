@@ -1,3 +1,4 @@
+import { BRAND_FULL } from "@/lib/brand";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DOMPurify from "dompurify";
 import {
@@ -255,7 +256,7 @@ export function CryptonaryReportsFeed({ assetType }: Props) {
             <div>Reading <span>${r.reading_time_minutes ?? 6} min</span></div>
             <div>Date <span>${dateStr}</span></div>
           </div>
-          <div class="footer"><span>FlowPulse Research · For information only, not personal investment advice</span><span>Cover</span></div>
+          <div class="footer"><span>${BRAND_FULL} · For information only, not personal investment advice</span><span>Cover</span></div>
         </div>
         ${pages.map((p, i) => `
           <div class="pg">
@@ -269,7 +270,7 @@ export function CryptonaryReportsFeed({ assetType }: Props) {
             <div class="page-title">Section ${i + 1}</div>
             <h2 class="section">${p.title.replace(/</g, "&lt;")}</h2>
             <div class="article">${DOMPurify.sanitize(p.html)}</div>
-            <div class="footer"><span>FlowPulse Research · For information only, not personal investment advice</span><span>Page ${i + 1} of ${pages.length}</span></div>
+            <div class="footer"><span>${BRAND_FULL} · For information only, not personal investment advice</span><span>Page ${i + 1} of ${pages.length}</span></div>
           </div>
         `).join("")}
       `;

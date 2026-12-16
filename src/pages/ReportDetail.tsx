@@ -1,3 +1,5 @@
+import { BRAND_FULL } from "@/lib/brand";
+import { BrandName } from "@/components/brand/BrandName";
 import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -180,7 +182,7 @@ export default function ReportDetail() {
         <div className="container mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3 cursor-pointer group" onClick={() => navigate("/")}>
             <img src={flowpulseLogo} alt="FlowPulse" className="h-10 group-hover:scale-105 transition-transform" />
-            <span className="font-bold text-xl tracking-tight text-slate-900">FlowPulse</span>
+            <BrandName className="font-bold text-xl tracking-tight text-slate-900" />
           </div>
           <div className="flex items-center gap-3">
             <Button 
@@ -418,10 +420,10 @@ export default function ReportDetail() {
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <img src={flowpulseLogo} alt="FlowPulse" className="h-8" />
-              <span className="font-semibold text-slate-900">FlowPulse</span>
+              <BrandName className="font-semibold text-slate-900" />
             </div>
             <p className="text-sm text-slate-500">
-              © {new Date().getFullYear()} FlowPulse. Professional financial research and analysis.
+              © {new Date().getFullYear()} {BRAND_FULL}. Professional financial research and analysis.
             </p>
           </div>
         </div>

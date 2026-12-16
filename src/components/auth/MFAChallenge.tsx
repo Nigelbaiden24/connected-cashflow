@@ -1,3 +1,4 @@
+import { BRAND_FULL } from "@/lib/brand";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -95,7 +96,7 @@ export function MFAChallenge({ onSuccess, onCancel, variant = "finance" }: MFACh
           </div>
         </div>
         <div className={`hidden lg:block text-sm ${heroCopy}`}>
-          © 2024 FlowPulse Finance. All rights reserved.
+          © {new Date().getFullYear()} {BRAND_FULL}. All rights reserved.
         </div>
       </div>
 

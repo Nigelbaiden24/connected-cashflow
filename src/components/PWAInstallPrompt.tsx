@@ -1,3 +1,4 @@
+import { BRAND_FULL } from "@/lib/brand";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Download, X, Smartphone } from "lucide-react";
@@ -71,7 +72,7 @@ export const PWAInstallPrompt = () => {
             <Smartphone className="h-5 w-5 text-primary" />
           </div>
           <div className="flex-1 min-w-0">
-            <h3 className="font-semibold text-sm text-foreground">Install FlowPulse</h3>
+            <h3 className="font-semibold text-sm text-foreground">Install {BRAND_FULL}</h3>
             <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
               Add to home screen for instant access & offline support
             </p>

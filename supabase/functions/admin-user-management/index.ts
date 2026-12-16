@@ -316,11 +316,11 @@ async function inviteUser(supabase: any, body: InviteRequest, invitedBy: string)
       await resend.emails.send({
         from: "FlowPulse Support <support@flowpulse.co.uk>",
         to: [email],
-        subject: "Welcome to FlowPulse - Your Account Details",
+        subject: "Welcome to FlowPulse by Stanford Berkswell - Your Account Details",
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; padding: 40px; border-radius: 12px;">
             <div style="text-align: center; margin-bottom: 30px;">
-              <h1 style="color: #2563eb; margin: 0;">Welcome to FlowPulse!</h1>
+              <h1 style="color: #2563eb; margin: 0;">Welcome to FlowPulse by Stanford Berkswell</h1>
             </div>
             
             <p style="font-size: 16px; color: #374151;">Hi ${fullName},</p>
@@ -368,7 +368,7 @@ async function inviteUser(supabase: any, body: InviteRequest, invitedBy: string)
             <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 30px 0;" />
             
             <p style="color: #9ca3af; font-size: 12px; text-align: center; margin: 0;">
-              © ${new Date().getFullYear()} FlowPulse. All rights reserved.<br/>
+              © ${new Date().getFullYear()} FlowPulse by Stanford Berkswell. All rights reserved.<br/>
               If you have any questions, contact our support team.
             </p>
           </div>

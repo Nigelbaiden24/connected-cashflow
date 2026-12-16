@@ -1,3 +1,5 @@
+import { BRAND_FULL } from "@/lib/brand";
+import { BrandName } from "@/components/brand/BrandName";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -162,9 +164,7 @@ export default function PublicReports() {
               className="h-10 group-hover:scale-105 transition-transform"
             />
             <div>
-              <span className="font-bold text-xl tracking-tight text-slate-900">
-                FlowPulse
-              </span>
+              <BrandName className="font-bold text-xl tracking-tight text-slate-900" />
               <span className="hidden md:inline text-slate-400 ml-2 text-sm font-medium">
                 Insights
               </span>
@@ -504,10 +504,10 @@ export default function PublicReports() {
           <div className="flex flex-col md:flex-row items-center justify-between gap-6">
             <div className="flex items-center gap-3">
               <img src={flowpulseLogo} alt="FlowPulse" className="h-8" />
-              <span className="font-semibold text-white">FlowPulse</span>
+              <BrandName className="font-semibold text-white" />
             </div>
             <p className="text-sm">
-              © {new Date().getFullYear()} FlowPulse. All rights reserved.
+              © {new Date().getFullYear()} {BRAND_FULL}. All rights reserved.
             </p>
           </div>
         </div>

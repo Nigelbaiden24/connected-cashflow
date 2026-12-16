@@ -1,3 +1,4 @@
+import { BRAND_FULL } from "@/lib/brand";
 import DOMPurify from "dompurify";
 import flowpulseLogo from "@/assets/flowpulse-logo.png";
 
@@ -86,7 +87,7 @@ export function ReportPdfPagePreview({ report, blurred = false, pageNumber = 1, 
           </main>
 
           <footer className="mt-10 flex items-center justify-between border-t border-[#dbe4ef] pt-4 font-sans text-[11px] text-[#64748b]">
-            <span>FlowPulse Research · For information only, not personal investment advice</span>
+            <span>{BRAND_FULL} · For information only, not personal investment advice</span>
             <span>Page {pageNumber} of {report.page_count ?? pageNumber}</span>
           </footer>
         </div>
