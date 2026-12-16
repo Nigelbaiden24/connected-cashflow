@@ -69,6 +69,9 @@ export const PlatformEnquiries = () => {
   };
 
   const getPlatformBadge = (sourcePage: string | null) => {
+    if (sourcePage?.includes("stanford-berkswell")) {
+      return <Badge className="bg-slate-800 text-white border-slate-800 shadow-sm">Stanford Berkswell</Badge>;
+    }
     if (sourcePage?.includes("finance")) {
       return <Badge className="bg-blue-100 text-blue-700 border-blue-200 shadow-sm">Finance</Badge>;
     } else if (sourcePage?.includes("investor")) {
@@ -93,7 +96,8 @@ export const PlatformEnquiries = () => {
   const filteredEnquiries = enquiries.filter(e => {
     const platformMatch = filter === "all" || 
       (filter === "finance" && e.source_page?.includes("finance")) ||
-      (filter === "investor" && e.source_page?.includes("investor"));
+      (filter === "investor" && e.source_page?.includes("investor")) ||
+      (filter === "stanford-berkswell" && e.source_page?.includes("stanford-berkswell"));
     
     const statusMatch = statusFilter === "all" || e.status === statusFilter || 
       (statusFilter === "new" && !e.status);
@@ -201,6 +205,7 @@ export const PlatformEnquiries = () => {
                   <SelectItem value="all">All Platforms</SelectItem>
                   <SelectItem value="finance">Finance</SelectItem>
                   <SelectItem value="investor">Investor</SelectItem>
+                  <SelectItem value="stanford-berkswell">Stanford Berkswell</SelectItem>
                 </SelectContent>
               </Select>
               

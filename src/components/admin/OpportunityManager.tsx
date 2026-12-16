@@ -141,6 +141,7 @@ export function OpportunityManager() {
               <SelectItem value="all">All platforms</SelectItem>
               <SelectItem value="finance">Finance</SelectItem>
               <SelectItem value="investor">Investor</SelectItem>
+              <SelectItem value="stanford-berkswell">Stanford Berkswell</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -276,6 +277,7 @@ export function OpportunityManager() {
                   <SelectContent>
                     <SelectItem value="finance">Finance</SelectItem>
                     <SelectItem value="investor">Investor</SelectItem>
+                    <SelectItem value="stanford-berkswell">Stanford Berkswell</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
