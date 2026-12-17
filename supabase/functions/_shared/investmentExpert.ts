@@ -17,7 +17,7 @@ WHAT YOU KNOW (background for judgement; any current price, rate or rule still n
 - What recurs: rare items with the best condition and history hold up better than average ones; thin markets look calm because few sales happen; indices leave out fees, unsold lots and failures; the price you can sell at is usually well below the price you pay; leverage and forced sellers turn falls into slumps.
 - Valuing things: comparable sales for physical items and property; earnings multiples, cash flow and debt for businesses; income, duration, security and default risk for lending; scarcity, demand depth and cost to sell for collectables. Compare yearly growth over several periods, after inflation and after all costs, and against simply holding cash, gilts or a share index.
 - Economics that matter: interest rates, inflation, sterling against the dollar, wealth and employment, tax changes, supply released or withdrawn, fashion and generational taste.
-${"" }
+
 MARKET NOTES
 - Luxury watches. Value: reference and production run; originality of dial, hands, bezel and bracelet; unpolished case; box, papers and service history; brand and model demand. Watch for: counterfeits and mixed-parts watches; refinished dials and service parts; stolen watches; asking prices well above real sale prices. Ask for: serial and reference numbers; movement photographs; manufacturer extract or archive letter where offered; stolen-watch register check; independent watchmaker's report. Costs: servicing, insurance, secure storage, dealer margin or auction commission.
 - Luxury handbags. Value: house, model, size and leather; colour and hardware; condition grade; date stamp; box, dust bag and receipt. Watch for: high-quality counterfeits; undisclosed repair or recolouring; exotic leathers that need CITES paperwork to cross borders. Ask for: date or blind stamp photographs; stitching, hardware and lining close-ups; purchase receipt; independent authentication; CITES permit for exotics. Costs: authentication, insurance, climate-controlled storage, resale commission.
@@ -84,7 +84,10 @@ export class ExpertSession {
   /** Addresses in anything shown to the agent may be opened. A page can't send it somewhere new with data in the link. */
   meet(text: string) { for (const m of text.matchAll(/https:\/\/[^\s"'<>\\)\]]+/g)) this.met.add(this.key(m[0].replace(/[.,;]+$/, ""))); }
 
-  private async search(query: string, limit = 6): Promise<Hit[] | null> {
+  /** Text of a page already opened in this request, or null. */
+  pageText(u: string): string | null { return this.pages.get(this.key(u))?.text ?? null; }
+
+  async search(query: string, limit = 6): Promise<Hit[] | null> {
     const key = Deno.env.get("FIRECRAWL_API_KEY"); if (!key) return null;
     try {
       const r = await meteredFetch(FN, "https://api.firecrawl.dev/v1/search", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(35_000), body: JSON.stringify({ query, limit }) });

@@ -1,13 +1,13 @@
-import { BRAND_FULL } from "@/lib/brand";
-import { BrandName } from "@/components/brand/BrandName";
-import { useState } from "react";
+import { PARENT_BRAND } from "@/lib/brand";
+import { useEffect, useState } from "react";
+import "@/styles/admin.css";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Shield, Loader2, Lock, Eye, EyeOff, BarChart3, Users, Zap } from "lucide-react";
+import { Loader2, Eye, EyeOff } from "lucide-react";
 import flowpulseLogo from "@/assets/flowpulse-logo.png";
 
 export default function AdminLogin() {
@@ -15,6 +15,7 @@ export default function AdminLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  useEffect(() => { document.documentElement.classList.add("fp-admin-ui"); return () => document.documentElement.classList.remove("fp-admin-ui"); }, []);
   const [showPassword, setShowPassword] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -63,172 +64,30 @@ export default function AdminLogin() {
   };
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-2">
-      {/* Left Side - Branding Panel */}
-      <div className="hidden lg:flex flex-col justify-between p-12 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white relative overflow-hidden">
-        {/* Ambient orbs */}
-        <div className="absolute -top-40 -right-40 w-96 h-96 bg-primary/20 blur-3xl rounded-full animate-pulse" />
-        <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-primary/10 blur-3xl rounded-full animate-pulse" style={{ animationDelay: "2s" }} />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-primary/5 blur-3xl rounded-full" />
-
-        <div className="relative z-10">
-          <div className="flex items-center gap-3 mb-12">
-            <img
-              src={flowpulseLogo}
-              alt="FlowPulse"
-              className="h-14 w-14 rounded-xl object-contain cursor-pointer hover:scale-105 transition-transform"
-              onClick={() => navigate("/")}
-            />
-            <div>
-              <BrandName className="font-bold text-2xl tracking-tight" />
-              <span className="block text-xs text-primary font-medium tracking-widest uppercase">Admin Portal</span>
+    <main className="grid min-h-screen place-items-center bg-[hsl(var(--chrome))] p-4">
+      <div className="w-full max-w-sm rounded-2xl bg-card p-6 text-card-foreground shadow-xl sm:p-8">
+        <button type="button" onClick={() => navigate("/")} className="flex items-center gap-3 rounded-lg text-left" aria-label="FlowPulse home">
+          <img src={flowpulseLogo} alt="" className="h-10 w-10 rounded-lg object-contain" />
+          <span className="leading-tight"><span className="block font-bold">FlowPulse</span><span className="block text-xs text-muted-foreground">by {PARENT_BRAND}</span></span>
+        </button>
+        <h1 className="mt-7 text-2xl font-bold tracking-tight">Sign in to admin</h1>
+        <form onSubmit={handleLogin} className="mt-5 space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="email">Email</Label>
+            <Input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={loading} className="h-11" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="password">Password</Label>
+            <div className="relative">
+              <Input id="password" type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required disabled={loading} className="h-11 pr-11" />
+              <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"} className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-md text-muted-foreground hover:text-foreground">
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </div>
-          <h1 className="text-4xl font-bold mb-4 leading-tight">
-            Command Centre<br />
-            <span className="text-primary">for Administrators</span>
-          </h1>
-          <p className="text-slate-400 text-lg max-w-md">
-            Manage users, monitor platform activity, and oversee all operations from one secure dashboard.
-          </p>
-        </div>
-
-        <div className="relative z-10 space-y-4">
-          <div className="flex items-start gap-4 p-4 bg-white/5 rounded-xl backdrop-blur-sm border border-white/10 hover:bg-white/10 transition-colors">
-            <div className="p-2.5 bg-primary/20 rounded-lg">
-              <Users className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-sm mb-0.5">User Management</h3>
-              <p className="text-xs text-slate-400">Full control over user accounts, roles, and permissions</p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-4 p-4 bg-white/5 rounded-xl backdrop-blur-sm border border-white/10 hover:bg-white/10 transition-colors">
-            <div className="p-2.5 bg-primary/20 rounded-lg">
-              <BarChart3 className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-sm mb-0.5">Platform Analytics</h3>
-              <p className="text-xs text-slate-400">Real-time insights into system performance and usage</p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-4 p-4 bg-white/5 rounded-xl backdrop-blur-sm border border-white/10 hover:bg-white/10 transition-colors">
-            <div className="p-2.5 bg-primary/20 rounded-lg">
-              <Zap className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-sm mb-0.5">System Controls</h3>
-              <p className="text-xs text-slate-400">Configure automation rules, workflows, and integrations</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="relative z-10 text-xs text-slate-500">
-          © {new Date().getFullYear()} {BRAND_FULL}. All rights reserved.
-        </div>
+          <Button type="submit" className="h-11 w-full" disabled={loading}>{loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{loading ? "Signing in" : "Sign in"}</Button>
+        </form>
       </div>
-
-      {/* Right Side - Login Form */}
-      <div className="flex items-center justify-center p-8 bg-background relative">
-        {/* Subtle background pattern */}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,hsl(var(--primary)/0.03),transparent_70%)]" />
-
-        <div className="w-full max-w-md space-y-8 relative z-10">
-          {/* Mobile logo */}
-          <div className="lg:hidden text-center mb-8">
-            <img
-              src={flowpulseLogo}
-              alt="FlowPulse"
-              className="h-12 mx-auto mb-3 cursor-pointer"
-              onClick={() => navigate("/")}
-            />
-            <p className="text-base font-bold">{BRAND_FULL}</p>
-            <span className="text-xs text-primary font-medium tracking-widest uppercase">Admin Portal</span>
-          </div>
-
-          <div className="text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-medium mb-4">
-              <Shield className="h-3.5 w-3.5" />
-              Secure Admin Access
-            </div>
-            <h2 className="text-3xl font-bold tracking-tight text-foreground">Welcome back</h2>
-            <p className="text-muted-foreground mt-2">
-              Sign in with your administrator credentials
-            </p>
-          </div>
-
-          <form onSubmit={handleLogin} className="space-y-5">
-            <div className="space-y-2">
-              <Label htmlFor="email" className="text-sm font-medium text-foreground">
-                Email Address
-              </Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="admin@flowpulse.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                disabled={loading}
-                className="h-11 bg-muted/50 border-border focus:border-primary"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password" className="text-sm font-medium text-foreground">
-                Password
-              </Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  disabled={loading}
-                  className="h-11 pr-10 bg-muted/50 border-border focus:border-primary"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="absolute right-0 top-0 h-full px-3 hover:bg-transparent text-muted-foreground"
-                  onClick={() => setShowPassword(!showPassword)}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </Button>
-              </div>
-            </div>
-
-            <Button
-              type="submit"
-              className="w-full h-11 bg-primary text-primary-foreground hover:bg-primary/90 font-medium"
-              disabled={loading}
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Authenticating...
-                </>
-              ) : (
-                <>
-                  <Lock className="mr-2 h-4 w-4" />
-                  Sign in to Admin Portal
-                </>
-              )}
-            </Button>
-          </form>
-
-          <div className="text-center">
-            <p className="text-xs text-muted-foreground">
-              Protected by enterprise-grade security · MFA enabled
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
+    </main>
   );
 }

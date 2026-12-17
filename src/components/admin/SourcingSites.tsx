@@ -27,9 +27,9 @@ function Checks({ items }: { items: SourceCheck["checks"] }) {
   return (
     <ul className="space-y-1.5">
       {items.map((c) => (
-        <li key={c.label} className="flex gap-2 text-sm text-slate-600">
+        <li key={c.label} className="flex gap-2 text-sm text-muted-foreground">
           {c.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-label="Passed" /> : <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-label="Not passed" />}
-          <span className="min-w-0 break-words"><span className="font-medium text-slate-800">{c.label}:</span> {c.detail}</span>
+          <span className="min-w-0 break-words"><span className="font-medium text-foreground">{c.label}:</span> {c.detail}</span>
         </li>
       ))}
     </ul>
@@ -39,10 +39,10 @@ function Checks({ items }: { items: SourceCheck["checks"] }) {
 export function SellerChecks({ check }: { check?: SourceCheck | null }) {
   if (!check || !SELLER[check.status]) return null;
   return (
-    <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
-      <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-900">{check.company ?? check.site}<SellerBadge check={check} /></div>
+    <div className="space-y-2 rounded-xl border border-border bg-card p-3">
+      <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">{check.company ?? check.site}<SellerBadge check={check} /></div>
       {check.checks.length > 0 && <Checks items={check.checks} />}
-      <p className="text-xs text-slate-500">This is about the company running the website. It doesn't show that the deal or its seller is sound.</p>
+      <p className="text-xs text-muted-foreground">This is about the company running the website. It doesn't show that the deal or its seller is sound.</p>
     </div>
   );
 }
@@ -82,29 +82,29 @@ export function SourcingSites() {
 
   const shown = (sites ?? []).filter((s) => TABS[tab]![1].includes(s.status));
   return (
-    <Card className="border-slate-200 bg-white p-5">
-      <h3 className="flex items-center gap-2 font-semibold text-slate-900"><ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />Companies found while sourcing</h3>
-      <p className="mt-1 max-w-3xl text-sm text-slate-500">The scraper already searches established platforms. When it finds a company beyond those, it checks who runs the site. Deals are held until the company passes or you approve it.</p>
+    <Card className="border-border bg-card p-5">
+      <h3 className="flex items-center gap-2 font-semibold text-foreground"><ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />Companies found while sourcing</h3>
+      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">The scraper already searches established platforms. When it finds a company beyond those, it checks who runs the site. Deals are held until the company passes or you approve it.</p>
       {missing ? <p className="mt-4 rounded-lg bg-amber-50 p-4 text-sm text-amber-900">Not set up yet. The sourcing sites database update needs to be applied.</p> : (
         <>
           <form onSubmit={add} className="mt-4 flex flex-col gap-2 sm:flex-row">
-            <Input value={address} onChange={(e) => setAddress(e.target.value)} aria-label="Website address" placeholder="Add a site you trust, such as example.co.uk" className="bg-white sm:max-w-xs" />
-            <Select value={category} onValueChange={setCategory}><SelectTrigger aria-label="What it sells" className="bg-white sm:w-56"><SelectValue placeholder="What it sells" /></SelectTrigger><SelectContent>{CATEGORIES.map((c) => <SelectItem key={c} value={c}>{human(c)}</SelectItem>)}</SelectContent></Select>
+            <Input value={address} onChange={(e) => setAddress(e.target.value)} aria-label="Website address" placeholder="Add a site you trust, such as example.co.uk" className="bg-card sm:max-w-xs" />
+            <Select value={category} onValueChange={setCategory}><SelectTrigger aria-label="What it sells" className="bg-card sm:w-56"><SelectValue placeholder="What it sells" /></SelectTrigger><SelectContent>{CATEGORIES.map((c) => <SelectItem key={c} value={c}>{human(c)}</SelectItem>)}</SelectContent></Select>
             <Button type="submit" variant="outline" disabled={!!busy}>Add site</Button>
           </form>
           <div className="mt-4 flex flex-wrap gap-1" role="group" aria-label="Show">
             {TABS.map(([name, st], i) => <Button key={name} size="sm" variant={tab === i ? "secondary" : "ghost"} aria-pressed={tab === i} onClick={() => setTab(i)}>{name} ({(sites ?? []).filter((s) => st.includes(s.status)).length})</Button>)}
           </div>
-          {sites === null ? <Loader2 className="mx-auto my-8 h-5 w-5 animate-spin text-slate-400" aria-label="Loading" /> : !shown.length ? (
-            <p className="py-8 text-center text-sm text-slate-500">{["No companies are waiting for you.", "No extra companies are in use yet.", "You haven't blocked any sites."][tab]}</p>
+          {sites === null ? <Loader2 className="mx-auto my-8 h-5 w-5 animate-spin text-muted-foreground" aria-label="Loading" /> : !shown.length ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">{["No companies are waiting for you.", "No extra companies are in use yet.", "You haven't blocked any sites."][tab]}</p>
           ) : (
-            <ul className="mt-2 max-h-[480px] divide-y divide-slate-100 overflow-y-auto">
+            <ul className="mt-2 max-h-[480px] divide-y divide-border overflow-y-auto">
               {shown.map((s) => (
                 <li key={s.site} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 space-y-2">
                     <div>
-                      <a href={s.example_url ?? `https://${s.site}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-slate-900 hover:underline">{s.site}<ExternalLink className="h-3 w-3" aria-hidden="true" /></a>
-                      <p className="text-sm text-slate-500">{[s.company, s.categories.map(human).join(", ")].filter(Boolean).join(". ")}</p>
+                      <a href={s.example_url ?? `https://${s.site}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-foreground hover:underline">{s.site}<ExternalLink className="h-3 w-3" aria-hidden="true" /></a>
+                      <p className="text-sm text-muted-foreground">{[s.company, s.categories.map(human).join(", ")].filter(Boolean).join(". ")}</p>
                     </div>
                     {s.checks?.length > 0 && <Checks items={s.checks} />}
                   </div>

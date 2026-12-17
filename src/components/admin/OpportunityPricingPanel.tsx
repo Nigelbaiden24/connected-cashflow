@@ -88,7 +88,7 @@ export function OpportunityPricingPanel() {
   const pct = (n: number) => (stats.all.total ? Math.round((n / stats.all.total) * 100) : 0);
 
   return (
-    <Card className="rounded-3xl border-slate-200 p-5 md:p-6">
+    <Card className="rounded-3xl border-border p-5 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h3 className="flex items-center gap-2 text-lg font-semibold"><Scale className="h-5 w-5 text-cyan-600" /> Live Deal Alerts: coverage & pricing</h3>
@@ -112,7 +112,7 @@ export function OpportunityPricingPanel() {
           { label: "Flat benchmark / legacy", n: stats.all.benchmark, tone: "text-amber-600" },
           { label: "No price", n: stats.all.unpriced, tone: "text-rose-600" },
         ].map((k) => (
-          <div key={k.label} className="rounded-2xl border bg-slate-50/60 p-4">
+          <div key={k.label} className="rounded-2xl border bg-muted p-4">
             <p className="text-xs text-muted-foreground">{k.label}</p>
             <p className={`mt-1 text-2xl font-semibold tabular-nums ${k.tone}`}>{k.n}<span className="ml-1 text-xs font-normal text-muted-foreground">{pct(k.n)}%</span></p>
           </div>

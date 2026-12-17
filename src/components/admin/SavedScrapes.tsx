@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Archive, Trash2, Eye, RefreshCw, Loader2, Search, Copy, Download } from "lucide-react";
+import { Trash2, Eye, RefreshCw, Loader2, Search, Copy, Download } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { ScrapeItemView } from "./ScrapeItemView";
@@ -125,27 +125,15 @@ export function SavedScrapes() {
   };
 
   return (
-    <Card className="border-slate-200 shadow-lg bg-white">
-      <CardHeader className="border-b border-slate-100 bg-gradient-to-r from-fuchsia-50 via-rose-50 to-transparent">
-        <CardTitle className="flex items-center gap-3 text-slate-900">
-          <div className="p-2.5 rounded-xl bg-gradient-to-br from-fuchsia-500 to-rose-600 shadow-md">
-            <Archive className="h-5 w-5 text-white" />
-          </div>
-          <div>
-            <div className="text-xl font-bold">Saved Scrapes</div>
-            <div className="text-xs font-normal text-slate-500 mt-0.5">
-              Auto-saved results from every scraper across both platforms — view, copy, export, or delete.
-            </div>
-          </div>
-        </CardTitle>
-        <CardDescription className="text-slate-500 pt-2">
-          Every scrape runs is automatically persisted here. Use filters to narrow by source or platform.
-        </CardDescription>
+    <Card className="border-border shadow-lg bg-card">
+      <CardHeader>
+        <CardTitle className="text-base">Past results</CardTitle>
+        <CardDescription>Everything the scrapers have brought back. View, copy, export or delete it.</CardDescription>
       </CardHeader>
-      <CardContent className="pt-6 space-y-4">
+      <CardContent className="space-y-4">
         <div className="flex flex-wrap gap-3 items-center">
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search title, category, query…"
               value={search}
@@ -180,10 +168,10 @@ export function SavedScrapes() {
           )}
         </div>
 
-        <div className="rounded-lg border border-slate-200 overflow-hidden">
+        <div className="rounded-lg border border-border overflow-hidden">
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50">
+              <TableRow className="bg-muted">
                 <TableHead>Title</TableHead>
                 <TableHead>Source</TableHead>
                 <TableHead>Platform</TableHead>
@@ -196,22 +184,22 @@ export function SavedScrapes() {
               {loading ? (
                 <TableRow><TableCell colSpan={6} className="text-center py-8"><Loader2 className="h-5 w-5 animate-spin inline" /></TableCell></TableRow>
               ) : filtered.length === 0 ? (
-                <TableRow><TableCell colSpan={6} className="text-center py-8 text-slate-500">No saved scrapes match your filters.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No saved scrapes match your filters.</TableCell></TableRow>
               ) : filtered.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell className="max-w-md">
-                    <div className="font-medium text-slate-900 truncate">{r.title ?? r.category}</div>
-                    {r.sub_category && <div className="text-xs text-slate-500 truncate">{r.sub_category}</div>}
-                    {r.custom_query && <div className="text-xs text-slate-400 italic truncate">"{r.custom_query}"</div>}
+                    <div className="font-medium text-foreground truncate">{r.title ?? r.category}</div>
+                    {r.sub_category && <div className="text-xs text-muted-foreground truncate">{r.sub_category}</div>}
+                    {r.custom_query && <div className="text-xs text-muted-foreground italic truncate">"{r.custom_query}"</div>}
                   </TableCell>
                   <TableCell>
                     <Badge variant="secondary">{SOURCE_LABELS[r.source ?? ""] ?? r.source ?? r.category}</Badge>
                   </TableCell>
                   <TableCell>
-                    {r.platform ? <Badge variant="outline">{r.platform}</Badge> : <span className="text-slate-400">—</span>}
+                    {r.platform ? <Badge variant="outline">{r.platform}</Badge> : <span className="text-muted-foreground">—</span>}
                   </TableCell>
-                  <TableCell className="text-sm text-slate-600">{r.opportunities_count ?? "—"}</TableCell>
-                  <TableCell className="text-xs text-slate-500">{new Date(r.created_at).toLocaleString("en-GB")}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{r.opportunities_count ?? "—"}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString("en-GB")}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
                       <Button size="icon" variant="ghost" onClick={() => setSelected(r)} title="View"><Eye className="h-4 w-4" /></Button>
@@ -244,7 +232,7 @@ export function SavedScrapes() {
               {selected?.source && <Badge variant="secondary">{SOURCE_LABELS[selected.source] ?? selected.source}</Badge>}
               {selected?.platform && <Badge variant="outline">{selected.platform}</Badge>}
               {selected?.opportunities_count != null && <Badge>{selected.opportunities_count} items</Badge>}
-              <span className="text-xs font-normal text-slate-500 ml-auto">
+              <span className="text-xs font-normal text-muted-foreground ml-auto">
                 {selected && new Date(selected.created_at).toLocaleString("en-GB")}
               </span>
             </DialogTitle>
@@ -261,7 +249,7 @@ export function SavedScrapes() {
               />
             )}
           </div>
-          <DialogFooter className="gap-2 border-t border-slate-100 pt-3">
+          <DialogFooter className="gap-2 border-t border-border pt-3">
             {selected && <Button variant="outline" onClick={() => downloadJson(selected)}><Download className="h-4 w-4 mr-1" /> Download full JSON</Button>}
             {selected && (
               <Button variant="destructive" onClick={() => handleDelete(selected.id)}>

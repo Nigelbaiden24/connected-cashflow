@@ -1,6 +1,5 @@
-import { PARENT_BRAND } from "@/lib/brand";
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,9 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Upload, FileText, Newspaper, TrendingUp, BookOpen, Video, List, Loader2, LogOut, LayoutDashboard, Shield, Bell, Users, Calendar, FileBarChart, ShoppingBag, MessageSquare, Star, Lightbulb, Bitcoin, FlaskConical, Sparkles, Bot, Contact, Menu } from "lucide-react";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { filterNavByPlatform } from "@/components/admin/adminNavConfig";
+import { Upload, FileText, Newspaper, TrendingUp, BookOpen, Video, List, Loader2, LogOut, LayoutDashboard, Shield, Bell, Users, Calendar, FileBarChart, ShoppingBag, MessageSquare, Star, Lightbulb, Bitcoin, FlaskConical, Sparkles, Bot, Contact } from "lucide-react";
 import { FinancialNewsFeed } from "@/components/news/FinancialNewsFeed";
 import { AdminCalendar } from "@/components/admin/AdminCalendar";
 import { CRMBoard } from "@/components/CRMBoard";
@@ -39,18 +36,17 @@ import { OpportunityManager } from "@/components/admin/OpportunityManager";
 import { NewsletterComposer } from "@/components/admin/NewsletterComposer";
 import { AdminDocumentGenerator } from "@/components/admin/AdminDocumentGenerator";
 import { AdminResearchChatbot } from "@/components/admin/AdminResearchChatbot";
-import { AdminSidebar } from "@/components/admin/AdminSidebar";
 import { FinancialResearchScraper } from "@/components/admin/FinancialResearchScraper";
 import { AIAutoScanner } from "@/components/admin/AIAutoScanner";
 import { FlowPulseScraperHub } from "@/components/admin/FlowPulseScraperHub";
-import { SavedScrapes } from "@/components/admin/SavedScrapes";
 import { StockReportScraper } from "@/components/admin/StockReportScraper";
 import { CryptoReportScraper } from "@/components/admin/CryptoReportScraper";
-import { PipelineDashboard } from "@/components/admin/PipelineDashboard";
 import { AiUsagePanel } from "@/components/admin/AiUsagePanel";
 import { PortfolioReviewsPanel } from "@/components/admin/PortfolioReviewsPanel";
 import { MarketPulseAdmin } from "@/components/admin/MarketPulseAdmin";
-import { AdminAgent } from "@/components/admin/AdminAgent";
+import { AdminShell } from "@/components/admin/AdminShell";
+import { AGENT_TABS } from "@/components/admin/adminNavConfig";
+import { AgentDesk, savedSkin, type Place, type Skin } from "@/components/admin/agent/AgentDesk";
 import { DMFinderPanel } from "@/components/admin/DMFinderPanel";
 import { CompanyFinderPanel } from "@/components/admin/CompanyFinderPanel";
 import { AdminPlanner } from "@/components/admin/AdminPlanner";
@@ -87,73 +83,23 @@ interface ContentTarget {
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const [isAdmin, setIsAdmin] = useState(false);
+  const [adminEmail, setAdminEmail] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [crmRefreshTrigger, setCrmRefreshTrigger] = useState(0);
   const [crmActiveTab, setCrmActiveTab] = useState('board');
-  const [activeTab, setActiveTab] = useState('users');
-
-  // Hub groupings: combine multiple legacy tabs under a single sidebar entry.
-  // The sidebar id stays the same as the FIRST child id; sub-nav lets the user
-  // pick which child renders. None of the underlying panels/logic change.
-  const hubMap: Record<string, { label: string; children: { id: string; label: string }[] }> = {
-    users: {
-      label: 'Users & Audience',
-      children: [
-        { id: 'users', label: 'Users' },
-        { id: 'demo-requests', label: 'Demo Requests' },
-        { id: 'enquiries', label: 'Enquiries' },
-        { id: 'seller-submissions', label: 'Items to sell' },
-      ],
-    },
-    'dm-finder': {
-      label: 'Finder Hub',
-      children: [
-        { id: 'dm-finder', label: 'DM Finder' },
-        { id: 'company-finder', label: 'Company Finder' },
-      ],
-    },
-    opportunities: {
-      label: 'Opportunities',
-      children: [
-        { id: 'opportunities', label: 'Opportunities' },
-        { id: 'opportunity-engine', label: 'Opportunity Engine' },
-      ],
-    },
-    crm: {
-      label: 'CRM & Documents',
-      children: [
-        { id: 'crm', label: 'CRM' },
-        { id: 'document-generator', label: 'Document Generator' },
-      ],
-    },
-    'insights-requests': {
-      label: 'Lead Intelligence',
-      children: [
-        { id: 'insights-requests', label: 'Insights Access Requests' },
-        { id: 'purchasable-reports', label: 'Lead Magnet Reports' },
-      ],
-    },
-    settings: {
-      label: 'Settings',
-      children: [
-        { id: 'settings', label: 'Settings' },
-        { id: 'push-notifications', label: 'Push Notifications' },
-        { id: 'api-management', label: 'API Management' },
-      ],
-    },
-  };
-
-  // Reverse lookup: child id -> hub (parent) id
-  const childToHub: Record<string, string> = {};
-  Object.entries(hubMap).forEach(([hubId, hub]) => {
-    hub.children.forEach((c) => { childToHub[c.id] = hubId; });
-  });
-
-  const sidebarActiveTab = childToHub[activeTab] ?? activeTab;
-  const activeHub = hubMap[sidebarActiveTab];
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("tab") ?? "agent", onAgent = asked in AGENT_TABS, activeTab = onAgent ? "agent" : asked;
+  // The page the administrator was last looking at, so the agent knows what they mean by "this".
+  const [lastPage, setLastPage] = useState("agent");
+  const [place, setPlace] = useState<Place>(AGENT_TABS[asked] ?? "chat");
+  const [skin, setSkinState] = useState<Skin>(savedSkin);
+  const [visited, setVisited] = useState(onAgent);
+  const setSkin = (s: Skin) => { setSkinState(s); try { localStorage.setItem("flowpulse-agent-skin", s); } catch { /* storage unavailable */ } };
+  const setActiveTab = useCallback((id: string) => { if (id in AGENT_TABS) setPlace(AGENT_TABS[id]); setParams(id === "agent" ? {} : { tab: id }); window.scrollTo({ top: 0 }); }, [setParams]);
+  useEffect(() => { if (onAgent) setVisited(true); else setLastPage(activeTab); }, [onAgent, activeTab]);
 
   // Auto-logout settings state
   const [autoLogoutEnabled, setAutoLogoutEnabled] = useState(true);
@@ -384,6 +330,7 @@ export default function AdminDashboard() {
       }
 
       setIsAdmin(true);
+      setAdminEmail(user.email ?? undefined);
       await fetchProfiles();
     } catch (error) {
       console.error("Error checking admin access:", error);
@@ -819,108 +766,18 @@ export default function AdminDashboard() {
   }
 
   return (
-    <div className="min-h-screen flex w-full bg-gradient-to-br from-slate-50 via-white to-blue-50">
-      {/* Sidebar (desktop only — auto-hides below md) */}
-      <AdminSidebar 
-        activeTab={sidebarActiveTab} 
-        onTabChange={(id) => {
-          // If this id is a hub, land on its first child (so sub-content renders).
-          const hub = hubMap[id];
-          setActiveTab(hub ? hub.children[0].id : id);
-        }} 
-        onLogout={handleLogout}
-      />
-
-      {/* Mobile sidebar drawer */}
-      <Sheet>
-        <SheetTrigger asChild>
-          <button
-            type="button"
-            aria-label="Open admin navigation"
-            className="md:hidden fixed top-3 left-3 z-50 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white/95 shadow-lg backdrop-blur-xl"
-          >
-            <Menu className="h-5 w-5 text-slate-700" />
-          </button>
-        </SheetTrigger>
-        <SheetContent side="left" className="p-0 w-[85vw] max-w-[20rem] overflow-y-auto">
-          <div className="flex flex-col h-full bg-gradient-to-b from-white to-slate-50">
-            <div className="px-4 py-4 border-b border-slate-200/60">
-              <h2 className="text-base font-bold text-slate-900">FlowPulse Admin</h2>
-              <p className="text-[11px] text-slate-500">by {PARENT_BRAND}</p>
-              <p className="text-xs text-slate-500 mt-0.5">Mobile navigation</p>
-            </div>
-            <nav className="flex-1 overflow-y-auto p-2 space-y-1">
-              {filterNavByPlatform('finance').map((item) => {
-                const Icon = item.icon;
-                const isActive = sidebarActiveTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      const hub = hubMap[item.id];
-                      setActiveTab(hub ? hub.children[0].id : item.id);
-                    }}
-                    className={
-                      "w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium transition-colors min-h-[44px] " +
-                      (isActive
-                        ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow"
-                        : "text-slate-700 hover:bg-slate-100")
-                    }
-                  >
-                    <Icon className="h-4 w-4 flex-shrink-0" />
-                    <span className="truncate text-left">{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="p-3 border-t border-slate-200/60">
-              <button
-                onClick={handleLogout}
-                className="w-full flex items-center justify-center gap-2 px-3 py-3 rounded-lg text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 min-h-[44px]"
-              >
-                <LogOut className="h-4 w-4" /> Logout
-              </button>
-            </div>
-          </div>
-        </SheetContent>
-      </Sheet>
-
-      {/* Main Content */}
-      <main className="flex-1 overflow-auto bg-white min-w-0">
-        <div className="min-h-screen bg-white p-4 pt-16 md:p-6 md:pt-6 space-y-6 safe-area-bottom">
-          {/* Sub-navigation for combined hubs */}
-          {activeHub && activeHub.children.length > 1 && (
-            <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-              {activeHub.children.map((child) => {
-                const isActive = activeTab === child.id;
-                return (
-                  <button
-                    key={child.id}
-                    onClick={() => setActiveTab(child.id)}
-                    className={
-                      'px-4 py-2 rounded-lg text-sm font-medium transition-all ' +
-                      (isActive
-                        ? 'bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-md'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200')
-                    }
-                  >
-                    {child.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
+    <AdminShell tab={activeTab} onTab={setActiveTab} onLogout={handleLogout} email={adminEmail} skin={onAgent ? skin : undefined}>
+      {visited && <div hidden={!onAgent}><AgentDesk skin={skin} onSkin={setSkin} place={place} onPlace={setPlace} context={lastPage} onOpenTab={setActiveTab} /></div>}
+      {!onAgent && (
+        <div className="space-y-6 p-4 pb-24 lg:p-8 lg:pb-24">
           {/* Content based on active tab */}
           {activeTab === 'users' && <UserManagement />}
 
           {activeTab === 'flowpulse-scraper' && <FlowPulseScraperHub />}
 
-          {activeTab === 'saved-scrapes' && <SavedScrapes />}
           {activeTab === 'ai-usage' && <AiUsagePanel />}
           {activeTab === 'portfolio-reviews' && <PortfolioReviewsPanel />}
           {activeTab === 'market-pulse' && <MarketPulseAdmin />}
-          {activeTab === 'data-pipeline' && <PipelineDashboard />}
           {activeTab === 'stock-report-scraper' && <StockReportScraper />}
           {activeTab === 'crypto-report-scraper' && <CryptoReportScraper />}
           {activeTab === 'dm-finder' && <DMFinderPanel />}
@@ -1854,8 +1711,10 @@ export default function AdminDashboard() {
             </Card>
           )}
         </div>
-      </main>
-      <AdminAgent activeTab={activeTab} onOpenTab={setActiveTab} />
-    </div>
+      )}
+      {!onAgent && (
+        <button type="button" onClick={() => setActiveTab("agent")} className="fixed bottom-5 right-5 z-30 flex h-12 items-center gap-2.5 rounded-full bg-[hsl(var(--chrome))] pl-2.5 pr-5 text-sm font-semibold text-white shadow-lg"><span className="ag-orb ag-orb-xs" aria-hidden />Ask the agent</button>
+      )}
+    </AdminShell>
   );
 }

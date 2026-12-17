@@ -7,6 +7,7 @@ import { siteOf } from "../_shared/sourcing/directory.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { meteredFetch } from "../_shared/metered.ts";
 import { identify } from "../_shared/guard.ts";
+import { Desk, DESK_BRIEF, DESK_NAMES, DESK_TOOLS, SCAN_CATEGORIES, stepLabel } from "../_shared/agentDesk.ts";
 import { EXPERT_BRIEF, EXPERT_NAMES, EXPERT_TOOLS, ExpertSession } from "../_shared/investmentExpert.ts";
 
 const corsHeaders = {
@@ -17,7 +18,7 @@ const corsHeaders = {
 const AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
 const MAX_STEPS = 6, EXPERT_STEPS = 16, EXPERT_MS = 270_000;
 // The investment expert gets only the platform tools it needs, so each step sends fewer tokens.
-const EXPERT_SHARES = new Set(["query_table", "count_rows", "open_admin_tab", "run_pipeline_source", "set_sourcing_site", "approve_pending_item", "reject_pending_item", "update_record"]);
+const EXPERT_SHARES = new Set(["query_table", "count_rows", "open_admin_tab", "set_sourcing_site", "approve_pending_item", "reject_pending_item", "update_record"]);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -29,7 +30,7 @@ FLOWPULSE IN ONE PARAGRAPH
 FlowPulse is a UK investment-research platform with two customer products: FlowPulse Finance (advisers and planners: research, planning, CRM, compliance, client delivery) and FlowPulse Investor (deal flow, opportunity intelligence, discovery, stocks & crypto research). The admin console sources data with scrapers and AI, reviews it, and publishes it to those products. Currency is GBP. Content must never fabricate figures, ratings or price targets, and is general research, not personal advice.
 
 CORE WORKFLOWS
-1. Data pipeline (tab "data-pipeline"): pipeline_schedule lists sources (opportunity-research, investor-finder, elite-scraper, companies-house…) with cadence, next_run_at, last_status, consecutive_failures. run-data-pipeline scrapes due sources (opportunity-research deep-dives ten categories a run, so three runs cover all 23; it searches well-known platforms, specialist sites and the open web, and reads the listings in full), de-duplicates, enriches with AI and stages rows in pipeline_pending_items (status pending). An admin approves (RPC approve_pending_item → promoted into opportunity_products, shown in FlowPulse Investor › Opportunity Intelligence) or rejects. pipeline_runs records each run.
+1. Data pipeline (tab "agent", Sources and Deals): pipeline_schedule lists sources (opportunity-research, investor-finder, elite-scraper, companies-house…) with cadence, next_run_at, last_status, consecutive_failures. run-data-pipeline scrapes due sources (opportunity-research deep-dives ten categories a run, so three runs cover all 23; it searches well-known platforms, specialist sites and the open web, and reads the listings in full), de-duplicates, enriches with AI and stages rows in pipeline_pending_items (status pending). An admin approves (RPC approve_pending_item → promoted into opportunity_products, shown in FlowPulse Investor › Opportunity Intelligence) or rejects. pipeline_runs records each run.
    Sourcing checks: a company outside the built-in platform list is looked up at Companies House, by web address age, in FCA warnings and in independent reviews. sourcing_sites holds the result: verified, review (its deals are held until an admin decides), trusted or blocked (admin decisions). Financial products always wait for an admin because FCA authorisation isn't checked automatically. When asked about a site, read its row and give the checks plainly, good and bad. Never call a site safe; the checks show an established company, not a sound deal. Use set_sourcing_site to record the admin's decision.
 2. Analyst AI pipeline (tab "analyst-queue"): analyst-pipeline runs scrape → classify (analyst_raw_signals → analyst_signals) → score (analyst_opportunities) → generate briefs (analyst_briefs) with a compliance check. Briefs are pending, quarantined (compliance flags) , promoted (into opportunities via analyst-promote-brief) or rejected. Its cron honours analyst_pipeline_settings.autoscrape_enabled.
 3. Research reports (tabs "stock-report-scraper", "crypto-report-scraper"): research_scraper_schedules drive run-research-scraper-schedules (daily cap 10 per asset type); manual runs call generate-research-report-ai. Output: generated_research_reports with status draft → promoted (visible on /research-reports) → archived. Reports are structured: executive summary, analysis sections, scenarios/catalysts/risks, sources & disclosures.
@@ -44,7 +45,7 @@ COST CONTROLS (always mention when relevant)
 - ai_usage_log records every AI/Firecrawl call; Firecrawl results are cached (scrape 12h, search 6h). Tab "ai-usage" shows it.
 - Before proposing anything that spends credits (runs, report generation), say roughly what it costs (e.g. one research report ≈ 2 searches + up to 10 page scrapes + 1 Gemini Pro call + 1 image).
 
-ADMIN TABS you can open with open_admin_tab: users, demo-requests, enquiries, ai-usage, data-pipeline, analyst-queue, saved-scrapes, stock-report-scraper, crypto-report-scraper, research-scraper, research-engine, research-ai, opportunities, opportunity-engine, ai-scanner, flowpulse-scraper, dm-finder, company-finder, investor-finder, company-registry, company-intelligence, funding-signals, deal-flow, startup-discovery, stocks-crypto, featured-picks, reports, newsletters, commentary, learning, videos, watchlists, market-trends, alerts, risk-compliance, compliance, portfolios, fund-scoring, fund-analyst, insights-requests, purchasable-reports, crm, document-generator, pdf-generator, calendar, planner, news, push-notifications, api-management, settings.
+ADMIN TABS you can open with open_admin_tab: users, demo-requests, enquiries, ai-usage, agent, analyst-queue, stock-report-scraper, crypto-report-scraper, research-scraper, research-engine, research-ai, opportunities, opportunity-engine, ai-scanner, flowpulse-scraper, dm-finder, company-finder, investor-finder, company-registry, company-intelligence, funding-signals, deal-flow, startup-discovery, stocks-crypto, featured-picks, reports, newsletters, commentary, learning, videos, watchlists, market-trends, alerts, risk-compliance, compliance, portfolios, fund-scoring, fund-analyst, insights-requests, purchasable-reports, crm, document-generator, pdf-generator, calendar, planner, news, push-notifications, api-management, settings.
 
 SAVING CREDITS: when asked to review spend, read ai_usage and ai_usage_log by function. Name the biggest spenders, what triggers them, and the cheapest fix: fewer scheduled runs, fewer categories a run, a lower daily limit. Chat, page pictures, translations and page insights are already saved and reused, so don't suggest switching features off for those.
 
@@ -61,7 +62,7 @@ const fn = (name: string, description: string, properties: Record<string, unknow
 });
 
 const READ_TABLES = [
-  "pipeline_schedule", "pipeline_runs", "pipeline_pending_items", "sourcing_sites", "opportunity_products", "deal_packages", "deal_package_files", "opportunities", "opportunity_inquiries",
+  "pipeline_schedule", "pipeline_runs", "pipeline_pending_items", "sourcing_sites", "opportunity_products", "agent_documents", "deal_packages", "deal_package_files", "opportunities", "opportunity_inquiries",
   "analyst_briefs", "analyst_opportunities", "analyst_signals", "analyst_pipeline_runs", "analyst_pipeline_settings",
   "generated_research_reports", "research_scraper_schedules", "research_generation_queue", "orchestrated_reports",
   "intel_events", "intel_companies", "intel_alerts", "intel_sources", "intel_source_runs",
@@ -116,7 +117,7 @@ const ACTION_TOOLS = [
   }),
   fn("run_pipeline_source", "Run one data-pipeline source now (spends credits). For opportunity-research, give categories to deep-dive only those.", {
     source: { type: "string" },
-    categories: { type: "array", maxItems: 10, items: { type: "string", enum: ["real_estate","land","rent_to_rent","rent_to_sa","commodities","alternatives","esg","fractional_pe_vc","private_market_platforms","capital_protected_notes","thematics_packaged","copy_trading","royalties","businesses","mini_bonds","timepieces","fine_wine","art","collectibles","luxury_assets","entertainment_finance","insurance_investments","sports_investments"] } },
+    categories: { type: "array", maxItems: 10, items: { type: "string", enum: SCAN_CATEGORIES } },
   }, ["source"]),
   fn("set_sourcing_site", "Record the admin's decision on a source website: trusted (use its deals), blocked (never use it) or review (hold its deals).", {
     site: { type: "string", description: "Domain, e.g. example.co.uk" }, status: { type: "string", enum: ["trusted", "blocked", "review"] }, categories: { type: "array", items: { type: "string" }, description: "Category keys to search it for" },
@@ -435,17 +436,20 @@ Deno.serve(async (req) => {
     const PRO = "google/gemini-2.5-pro", model = body?.deep ? PRO : "google/gemini-2.5-flash";
     const context = typeof body?.context === "string" ? `\n\nThe admin is currently on the "${body.context.slice(0, 60)}" tab.` : "";
     const messages: any[] = [
-      { role: "system", content: `${expert ? EXPERT_BRIEF : PLAYBOOK}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}` },
+      { role: "system", content: `${expert ? EXPERT_BRIEF + DESK_BRIEF : PLAYBOOK}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}` },
       ...history,
     ];
-    const all = [...READ_TOOLS, ...ACTION_TOOLS], tools = expert ? [...EXPERT_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))] : all, allowed = new Set(tools.map((t) => t.function.name));
+    const all = [...READ_TOOLS, ...ACTION_TOOLS], tools = expert ? [...EXPERT_TOOLS, ...DESK_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))] : all, allowed = new Set(tools.map((t) => t.function.name));
     const session = new ExpertSession(sb, auth, caller.userId);
     for (const m of history) session.meet(m.content);
+    const conversation = /^[0-9a-f-]{36}$/i.test(String(body?.conversation_id)) ? String(body.conversation_id) : null, desk = new Desk(sb, auth, caller.userId, session, conversation);
+    // The conversation is saved as it goes, so the page can show each step and nothing is lost if it's closed.
+    const save = async (patch: Record<string, unknown>) => { if (conversation) await sb.from("agent_conversations").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", conversation).then(() => {}, () => {}); };
     const started = Date.now(), steps = expert ? EXPERT_STEPS : MAX_STEPS;
 
     const work = async (): Promise<Record<string, unknown>> => {
-      const proposals: Array<{ id: string; tool: string; args: unknown; summary: string }> = [], uiActions: Array<{ type: string; tab?: string }> = [], activity: string[] = [], folders: unknown[] = [];
-      const done = (reply: string) => ({ reply, proposals, ui_actions: uiActions, activity, folders });
+      const proposals: Array<{ id: string; tool: string; args: unknown; summary: string }> = [], uiActions: Array<{ type: string; tab?: string }> = [], activity: string[] = [], steps_done: string[] = [], folders: unknown[] = [], scans: unknown[] = [], documents: unknown[] = [], verdicts: unknown[] = [];
+      const done = (reply: string) => ({ reply, proposals, ui_actions: uiActions, activity, steps: steps_done, folders, scans, documents, verdicts });
       let researched = false, finishing = false, draft = "";
       for (let step = 0; step < steps; step++) {
         // On the last step, or when time is short, it must answer with what it has.
@@ -479,10 +483,15 @@ Deno.serve(async (req) => {
             proposals.push({ id, tool: name, args, summary: describe(name, args) });
             result = { status: "awaiting_admin_confirmation", proposal_id: id, note: "Not executed yet. The admin sees a Confirm card." };
           } else {
-            activity.push(name); if (EXPERT_NAMES.has(name)) researched = true;
-            try { result = EXPERT_NAMES.has(name) ? await session.run(name, args) : await runRead(sb, name, args); } catch (e) { result = { error: (e as Error).message }; }
+            activity.push(name); steps_done.push(stepLabel(name, args)); await save({ progress: steps_done.slice(-40) });
+            if (EXPERT_NAMES.has(name) || ["assess_deal", "find_platforms"].includes(name)) researched = true;
+            try { result = DESK_NAMES.has(name) ? await desk.run(name, args) : EXPERT_NAMES.has(name) ? await session.run(name, args) : await runRead(sb, name, args); } catch (e) { result = { error: (e as Error).message }; }
+            if (result?.error) steps_done[steps_done.length - 1] += ": not available";
             if (result?.started) folders.push(result);
-            if (result?.started || result?.saved) await sb.from("audit_logs").insert({ user_id: caller.userId, action: `admin_agent.${name}`, details: { result } } as any).then(() => {}, () => {});
+            if (result?.scan) scans.push(result.scan);
+            if (result?.document) documents.push(result.document);
+            if (result?.assessed) verdicts.push(result);
+            if (result?.started || result?.saved || result?.scan || result?.assessed || result?.document) await sb.from("audit_logs").insert({ user_id: caller.userId, action: `admin_agent.${name}`, details: { result } } as any).then(() => {}, () => {});
           }
           const content = JSON.stringify(result) ?? "{}", cap = expert ? 7000 : 10000;
           if (name === "query_table") session.meet(content);
@@ -491,16 +500,25 @@ Deno.serve(async (req) => {
       }
       return done("I ran out of steps for this request. Ask me to continue, or narrow it down.");
     };
-    if (!expert) return json(await work());
-
     // Research takes minutes and a silent request is cut off, so spaces are sent while it works. They are valid before JSON.
     const enc = new TextEncoder(); let beat: ReturnType<typeof setInterval> | undefined;
     return new Response(new ReadableStream({
       async start(c) {
         const send = (t: string) => { try { c.enqueue(enc.encode(t)); } catch { /* the page was closed */ } };
         send(" "); beat = setInterval(() => send(" "), 10_000);
-        let out: unknown;
-        try { out = await work(); } catch (e) { console.error("admin-agent error:", e); out = { error: (e as Error).message }; }
+        const job = (async () => {
+          let out: Record<string, unknown>;
+          try { out = await work(); } catch (e) { console.error("admin-agent error:", e); out = { error: (e as Error).message }; }
+          if (conversation) {
+            const { data } = await sb.from("agent_conversations").select("messages").eq("id", conversation).maybeSingle();
+            const { reply, error, ui_actions: _ui, ...rest } = out as any;
+            if (data) await save({ status: "idle", progress: [], messages: [...((data.messages as unknown[]) ?? []), { role: "assistant", content: error ? `Sorry, that didn't work: ${error}` : reply, at: new Date().toISOString(), ...rest }].slice(-120) });
+          }
+          return out;
+        })();
+        // Finish and save the answer even if the page is closed.
+        (globalThis as any).EdgeRuntime?.waitUntil?.(job);
+        const out = await job;
         clearInterval(beat); send(JSON.stringify(out));
         try { c.close(); } catch { /* already closed */ }
       },

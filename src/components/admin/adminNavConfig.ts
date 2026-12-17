@@ -1,69 +1,41 @@
-import {
-  Users, MessageSquare, Calendar, FileText, Newspaper, TrendingUp, BookOpen,
-  Video, List, Shield, Bell, ShoppingBag, Star, Lightbulb,
-  Sparkles, Bot, Contact, ClipboardList, Globe, Settings, Radar, Calculator,
-  Zap, Briefcase, Database, Building2, Activity, Crosshair, Archive, Brain, Gauge,
-} from "lucide-react";
+import { Activity, Bell, Bitcoin, Bot, Briefcase, Code2, Gauge, Inbox, LineChart, MessageSquare, Newspaper, PackageOpen, Settings, ShoppingBag, Users, type LucideIcon } from "lucide-react";
 
-export type AdminPlatform = "finance" | "investor";
+export interface AdminNavItem { id: string; label: string; icon: LucideIcon }
+export interface AdminNavGroup { label: string; icon: LucideIcon; items: AdminNavItem[] }
 
-export interface AdminNavItem {
-  id: string;
-  label: string;
-  icon: React.ElementType;
-  gradient: string;
-  platforms: AdminPlatform[]; // which platform(s) this module belongs to
-}
-
-/**
- * Admin modules grouped by platform relevance.
- * - "finance": filings, advice, planning, content delivery
- * - "investor": deal flow, signals, discovery, intelligence
- * - both: shared operational tools (Planner, Settings, Security, etc.)
- */
-export const adminNavItems: AdminNavItem[] = [
-  // ── Shared (operational) ──────────────────────────────────────────────
-  { id: "users", label: "Users & Audience", icon: Users, gradient: "from-blue-500 to-blue-600", platforms: ["finance", "investor"] },
-  { id: "saved-scrapes", label: "Saved Scrapes", icon: Archive, gradient: "from-rose-500 to-pink-600", platforms: ["finance", "investor"] },
-  { id: "ai-usage", label: "AI Usage & Budget", icon: Gauge, gradient: "from-emerald-500 to-teal-600", platforms: ["finance", "investor"] },
-  { id: "data-pipeline", label: "Data Pipeline", icon: Activity, gradient: "from-fuchsia-500 to-purple-600", platforms: ["finance", "investor"] },
-  { id: "stock-report-scraper", label: "Stock Report Scraper", icon: TrendingUp, gradient: "from-blue-500 to-cyan-600", platforms: ["finance", "investor"] },
-  { id: "crypto-report-scraper", label: "Crypto Report Scraper", icon: Zap, gradient: "from-orange-500 to-yellow-600", platforms: ["finance", "investor"] },
-  { id: "settings", label: "Settings", icon: Settings, gradient: "from-slate-500 to-slate-700", platforms: ["finance", "investor"] },
-
-  // ── FlowPulse Investor ────────────────────────────────────────────────
-  { id: "portfolio-reviews", label: "Portfolio Reviews", icon: Briefcase, gradient: "from-violet-500 to-fuchsia-600", platforms: ["investor"] },
-  { id: "market-pulse", label: "Market Pulse", icon: Activity, gradient: "from-orange-500 to-rose-600", platforms: ["investor"] },
-
-  // ── FlowPulse Finance ─────────────────────────────────────────────────
-  { id: "featured-picks", label: "Featured Picks", icon: Star, gradient: "from-amber-500 to-orange-600", platforms: ["finance"] },
-  { id: "reports", label: "Manual Reports", icon: FileText, gradient: "from-indigo-500 to-indigo-600", platforms: ["finance"] },
-  { id: "newsletters", label: "Newsletters", icon: Newspaper, gradient: "from-emerald-500 to-emerald-600", platforms: ["finance", "investor"] },
-  { id: "portfolios", label: "Portfolios", icon: TrendingUp, gradient: "from-cyan-500 to-cyan-600", platforms: ["finance"] },
-  { id: "commentary", label: "Commentary", icon: FileText, gradient: "from-violet-500 to-violet-600", platforms: ["finance"] },
-  { id: "learning", label: "Learning", icon: BookOpen, gradient: "from-pink-500 to-pink-600", platforms: ["finance"] },
-  { id: "watchlists", label: "Watchlists", icon: List, gradient: "from-teal-500 to-teal-600", platforms: ["finance"] },
-  { id: "market-trends", label: "Market Trends", icon: TrendingUp, gradient: "from-lime-500 to-lime-600", platforms: ["finance"] },
-  { id: "insights-requests", label: "Lead Intelligence", icon: Sparkles, gradient: "from-indigo-500 to-blue-600", platforms: ["finance"] },
-  { id: "fund-scoring", label: "Fund Scoring", icon: Star, gradient: "from-amber-500 to-amber-600", platforms: ["finance"] },
-  { id: "fund-analyst", label: "Fund Analyst", icon: TrendingUp, gradient: "from-teal-500 to-teal-600", platforms: ["finance"] },
-  { id: "crm", label: "CRM & Documents", icon: Contact, gradient: "from-blue-500 to-blue-600", platforms: ["finance"] },
-
+/** The admin menu. A group with one item opens it directly. Scraping, its review queue and past results live in the agent. */
+export const adminNav: AdminNavGroup[] = [
+  { label: "Agent", icon: Bot, items: [{ id: "agent", label: "Agent and deals", icon: Bot }] },
+  { label: "Opportunities", icon: ShoppingBag, items: [
+    { id: "opportunities", label: "Manage opportunities", icon: ShoppingBag },
+    { id: "seller-submissions", label: "Items to sell", icon: PackageOpen },
+  ] },
+  { label: "Research", icon: LineChart, items: [
+    { id: "stock-report-scraper", label: "Stock reports", icon: LineChart },
+    { id: "crypto-report-scraper", label: "Crypto reports", icon: Bitcoin },
+    { id: "market-pulse", label: "Market Pulse", icon: Activity },
+    { id: "newsletters", label: "Newsletters", icon: Newspaper },
+  ] },
+  { label: "People", icon: Users, items: [
+    { id: "users", label: "Users", icon: Users },
+    { id: "enquiries", label: "Enquiries", icon: Inbox },
+    { id: "demo-requests", label: "Demo requests", icon: MessageSquare },
+    { id: "portfolio-reviews", label: "Portfolio reviews", icon: Briefcase },
+  ] },
+  { label: "Platform", icon: Settings, items: [
+    { id: "ai-usage", label: "AI usage and budget", icon: Gauge },
+    { id: "push-notifications", label: "Push notifications", icon: Bell },
+    { id: "api-management", label: "API management", icon: Code2 },
+    { id: "settings", label: "Settings", icon: Settings },
+  ] },
 ];
-
-
-export const platformMeta: Record<AdminPlatform, { label: string; tagline: string; gradient: string }> = {
-  finance: {
-    label: "FlowPulse Finance",
-    tagline: "Advisor & client operations",
-    gradient: "from-blue-600 to-cyan-600",
-  },
-  investor: {
-    label: "FlowPulse Investor",
-    tagline: "Deal flow & market intelligence",
-    gradient: "from-violet-600 to-fuchsia-600",
-  },
-};
-
-export const filterNavByPlatform = (platform: AdminPlatform): AdminNavItem[] =>
-  adminNavItems.filter((item) => item.platforms.includes(platform));
+/** Pages kept out of the menu but still reachable through "Find a page". */
+export const morePages: [id: string, label: string][] = [
+  ["opportunity-engine", "Opportunity engine"], ["insights-requests", "Insights access requests"], ["purchasable-reports", "Lead magnet reports"],
+  ["crm", "CRM"], ["document-generator", "Document generator"], ["dm-finder", "Decision maker finder"], ["company-finder", "Company finder"],
+  ["featured-picks", "Featured picks"], ["reports", "Manual reports"], ["portfolios", "Portfolios"], ["commentary", "Commentary"], ["learning", "Learning"],
+  ["watchlists", "Watchlists"], ["market-trends", "Market trends"], ["fund-scoring", "Fund scoring"], ["fund-analyst", "Fund analyst"],
+];
+export const navItem = (id: string) => adminNav.flatMap((g) => g.items).find((i) => i.id === id);
+/** Older addresses for things that are now part of the agent. */
+export const AGENT_TABS: Record<string, "chat" | "sources"> = { agent: "chat", "data-pipeline": "sources", "saved-scrapes": "sources" };

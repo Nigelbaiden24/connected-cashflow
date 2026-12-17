@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { UserPlus, UserMinus, CheckCircle2, XCircle, Shield, Users, Search, Mail, Loader2, MoreHorizontal, Trash2, Edit, Building2, TrendingUp, Briefcase, Settings2, RefreshCw } from "lucide-react";
+import { UserPlus, UserMinus, CheckCircle2, Shield, Users, Search, Mail, Loader2, MoreHorizontal, Trash2, Edit, Building2, TrendingUp, Briefcase, Settings2, RefreshCw } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { UserTabPermissionsDialog } from "./UserTabPermissionsDialog";
@@ -388,62 +388,9 @@ export function UserManagement() {
 
   return (
     <div className="space-y-6">
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-transparent backdrop-blur-sm">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Total Users</p>
-                <p className="text-3xl font-bold text-primary">{users.length}</p>
-              </div>
-              <Users className="h-10 w-10 text-primary/30" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-success/20 bg-gradient-to-br from-success/5 to-transparent backdrop-blur-sm">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Active</p>
-                <p className="text-3xl font-bold text-success">
-                  {users.filter(u => u.status === "active").length}
-                </p>
-              </div>
-              <CheckCircle2 className="h-10 w-10 text-success/30" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-warning/20 bg-gradient-to-br from-warning/5 to-transparent backdrop-blur-sm">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Pending</p>
-                <p className="text-3xl font-bold text-warning">
-                  {users.filter(u => u.status === "pending").length}
-                </p>
-              </div>
-              <XCircle className="h-10 w-10 text-warning/30" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-secondary/20 bg-gradient-to-br from-secondary/5 to-transparent backdrop-blur-sm">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Admins</p>
-                <p className="text-3xl font-bold text-secondary">
-                  {users.filter(u => u.roles.some(r => r.includes("admin"))).length}
-                </p>
-              </div>
-              <Shield className="h-10 w-10 text-secondary/30" />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        {users.length} user{users.length === 1 ? "" : "s"}: {users.filter((u) => u.status === "active").length} active, {users.filter((u) => u.status === "pending").length} pending, {users.filter((u) => u.roles.some((r) => r.includes("admin"))).length} admin
+      </p>
 
       {/* User Management Card */}
       <Card className="border-primary/20 shadow-xl bg-card/50 backdrop-blur-sm">
