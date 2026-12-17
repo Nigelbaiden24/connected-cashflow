@@ -478,7 +478,7 @@ export default function Features() {
                 </div>
                 <h3 className="text-2xl font-bold">Bank-Level Security</h3>
                 <p className="text-muted-foreground">
-                  Your data is protected with enterprise-grade encryption, SOC 2 compliance, and rigorous security protocols trusted by leading financial institutions.
+                  Your data is encrypted, and investor accounts sign in with multi-factor authentication.
                 </p>
               </CardContent>
             </Card>

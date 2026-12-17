@@ -38,13 +38,6 @@ const Pricing = () => {
     toast({ title: "Contact Sales", description: "Our team will be in touch shortly to discuss your custom requirements." });
   };
 
-  const trustMetrics = [
-    { value: "£2.4B+", label: "Assets Tracked" },
-    { value: "1,200+", label: "Advisory Firms" },
-    { value: "99.99%", label: "Uptime SLA" },
-    { value: "SOC 2", label: "Certified" },
-  ];
-
   const features = [
     "Enterprise MFA security",
     "Real-time alerts",
@@ -189,16 +182,6 @@ const Pricing = () => {
               </p>
             </CardFooter>
           </Card>
-        </div>
-
-        {/* Trust metrics */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-12">
-          {trustMetrics.map((m, i) => (
-            <div key={i} className="text-center p-4 rounded-xl bg-card/40 border border-border/20">
-              <p className="text-2xl font-bold font-space-grotesk text-primary">{m.value}</p>
-              <p className="text-xs text-muted-foreground">{m.label}</p>
-            </div>
-          ))}
         </div>
 
         {/* Payment Partners */}
