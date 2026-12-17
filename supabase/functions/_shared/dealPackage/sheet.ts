@@ -2,6 +2,7 @@
 // Excel XML because a full spreadsheet library is too heavy for an edge function.
 import { strToU8, zipSync } from "npm:fflate@0.8.2";
 import { BRAND, factsOf, priceOf, type Deal } from "./content.ts";
+import { costsOf, type Comp, type Forecast, type Terms } from "./finance.ts";
 
 // Style numbers match the cellXfs order in STYLES.
 const S = { text: 0, title: 1, head: 2, label: 3, inMoney: 4, inPct: 5, inNum: 6, money: 7, pct: 8, strongMoney: 9, strongPct: 10, note: 11, strong: 12 } as const;
@@ -34,46 +35,58 @@ function styles(currency: string): string {
     xf(164, 0, 0, 1), xf(165, 0, 0, 1), xf(164, 4, 4, 1), xf(165, 4, 4, 1), xf(0, 5, 0, 0, 'wrapText="1"'), xf(0, 4, 4, 1)].join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 }
 
-export function toXlsx(deal: Deal): Uint8Array {
-  const p = priceOf(deal), P = p.amount ?? 0, t = (v: string, s: number = S.text): Cell => ({ v, s });
-  const ret = P ? 0 : "";
-  // Inputs start at zero: the sheet never invents a cost. With no costs and the same sale price, every result is 0.
+export interface SheetData { terms?: Terms; forecast?: Forecast | null; comps?: (Comp & { from: string })[] }
+export function toXlsx(deal: Deal, x: SheetData = {}): Uint8Array {
+  const T = x.terms ?? {}, r2 = (n: number) => Math.round(n * 100) / 100;
+  const p = priceOf(deal), P = p.amount ?? 0, K = costsOf(P, T), feePct = (T.fee_pct ?? 0) / 100, other = r2(K.buying - P - P * feePct), sell = (T.selling_pct ?? 0) / 100, spent = r2(K.buying + K.yearly), got = r2(P * (1 - sell)), t = (v: string, s: number = S.text): Cell => ({ v, s });
+  const ret = spent ? r2(((got - spent) / spent) * 1e4) / 1e4 : "";
+  // Costs come from the figures saved for this deal and start at zero otherwise: the sheet never invents one.
   const costs: Sheet = { name: "Costs and return", cols: [38, 18, 62], merges: ["A2:C2"], rows: [
-    [t("Costs and return", S.title)], [t("Change the blue figures on a cream background. Everything else works itself out. Costs start at zero until you enter them.", S.note)], [],
+    [t("Costs and return", S.title)], [t("Change the blue figures on a cream background. Everything else works itself out. A zero means no figure has been confirmed yet.", S.note)], [],
     [t("Your figures", S.head), t("", S.head), t("Note", S.head)],
     [t("Purchase price", S.label), { v: P, s: S.inMoney }, t(p.basis)],
-    [t("Buying costs, % of price", S.label), { v: 0, s: S.inPct }, t("Auction or agent fees, tax, duty")],
-    [t("Other buying costs", S.label), { v: 0, s: S.inMoney }, t("Survey, authentication, legal, shipping")],
-    [t("Holding costs each year", S.label), { v: 0, s: S.inMoney }, t("Storage, insurance, maintenance")],
+    [t("Our fee, % of price", S.label), { v: feePct, s: S.inPct }, t("Add auction fees, tax or duty here if they are a share of the price")],
+    [t("Other buying costs", S.label), { v: other, s: S.inMoney }, t("VAT on our fee, delivery, inspection, legal work")],
+    [t("Holding costs each year", S.label), { v: K.yearly, s: S.inMoney }, t("Storage, insurance, maintenance")],
     [t("Years held", S.label), { v: 1, s: S.inNum }, t("Use decimals for part years")],
     [t("Income each year", S.label), { v: 0, s: S.inMoney }, t("Rent or distributions, only if confirmed")],
     [t("Sale price", S.label), { v: P, s: S.inMoney }, t("Starts at the purchase price. This is not a forecast.")],
-    [t("Selling costs, % of sale", S.label), { v: 0, s: S.inPct }, t("Commission, listing and payment fees")], [],
+    [t("Selling costs, % of sale", S.label), { v: sell, s: S.inPct }, t("Commission, listing and payment fees")], [],
     [t("Result", S.head), t("", S.head), t("How it's worked out", S.head)],
-    [t("Total cost", S.strong), { f: "B5*(1+B6)+B7+B8*B9", v: P, s: S.strongMoney }, t("Price, buying costs and holding costs")],
-    [t("Received after selling costs", S.label), { f: "B11*(1-B12)+B10*B9", v: P, s: S.money }, t("Sale less selling costs, plus income")],
-    [t("Profit or loss before tax", S.strong), { f: "B16-B15", v: 0, s: S.strongMoney }, t("Received less total cost")],
+    [t("Total cost", S.strong), { f: "B5*(1+B6)+B7+B8*B9", v: spent, s: S.strongMoney }, t("Price, buying costs and holding costs")],
+    [t("Received after selling costs", S.label), { f: "B11*(1-B12)+B10*B9", v: got, s: S.money }, t("Sale less selling costs, plus income")],
+    [t("Profit or loss before tax", S.strong), { f: "B16-B15", v: r2(got - spent), s: S.strongMoney }, t("Received less total cost")],
     [t("Return on total cost", S.label), { f: 'IF(B15>0,B17/B15,"")', v: ret, s: S.pct }, t("Whole period")],
     [t("Return each year", S.label), { f: 'IF(AND(B15>0,B16>0,B9>0),(B16/B15)^(1/B9)-1,"")', v: ret, s: S.pct }, t("Approximate: treats all costs and income as paid at the start and end")],
-    [t("Break-even sale price", S.strong), { f: 'IF(B12<1,(B15-B10*B9)/(1-B12),"")', v: P, s: S.strongMoney }, t("The sale price that covers every cost")],
+    [t("Break-even sale price", S.strong), { f: 'IF(B12<1,(B15-B10*B9)/(1-B12),"")', v: r2(spent / (1 - sell)), s: S.strongMoney }, t("The sale price that covers every cost")],
   ] };
   const steps = [-0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3];
   const scen: Sheet = { name: "Price scenarios", cols: [24, 20, 20, 20, 18], merges: ["A2:E2"], freeze: 4, rows: [
     [t("Price scenarios", S.title)], [t("What happens to your result if the sale price changes. These are sums, not predictions.", S.note)], [],
     ["Change in price", "Sale price", "Received", "Profit or loss", "Return"].map((x) => t(x, S.head)),
     ...steps.map((s, i): Cell[] => { const r = i + 5, sale = Math.round(P * (1 + s) * 100) / 100; return [{ v: s, s: S.inPct }, { f: `'Costs and return'!$B$5*(1+A${r})`, v: sale, s: S.money },
-      { f: `B${r}*(1-'Costs and return'!$B$12)+'Costs and return'!$B$10*'Costs and return'!$B$9`, v: sale, s: S.money }, { f: `C${r}-'Costs and return'!$B$15`, v: Math.round((sale - P) * 100) / 100, s: S.money },
-      { f: `IF('Costs and return'!$B$15>0,D${r}/'Costs and return'!$B$15,"")`, v: P ? s : "", s: S.pct }]; }),
+      { f: `B${r}*(1-'Costs and return'!$B$12)+'Costs and return'!$B$10*'Costs and return'!$B$9`, v: r2(sale * (1 - sell)), s: S.money }, { f: `C${r}-'Costs and return'!$B$15`, v: r2(sale * (1 - sell) - spent), s: S.money },
+      { f: `IF('Costs and return'!$B$15>0,D${r}/'Costs and return'!$B$15,"")`, v: spent ? (sale * (1 - sell) - spent) / spent : "", s: S.pct }]; }),
   ] };
+  const sold = (x.comps ?? []).filter((q) => q.currency === p.currency && (q.basis === "sold" || q.basis === "hammer")).slice(0, 10), avg = sold.length ? r2(sold.reduce((n, q) => n + q.price, 0) / sold.length) : 0;
+  // Predictions appear only when the evidence supports them. The rates are in blue, so anyone can test their own.
+  const F = x.forecast, pred: Sheet | null = F ? { name: "Predicted returns", cols: [16, 14, 12, 18, 18, 18, 18, 14], merges: ["A2:H2"], freeze: 6, rows: [
+    [t("Predicted returns", S.title)], [t("Calculated from past prices and stated assumptions. Not a promise. The result could be worse than the low case, and you could lose everything.", S.note)],
+    [t("Starting value", S.label), { v: F.start, s: S.inMoney }], [],  [t("Change the blue rates to test your own view. Documents 22 and 23 explain them.", S.note)],
+    ["Case", "Rate a year", "Years", "Sale price", "You receive", "Total spent", "Profit or loss", "Each year"].map((k) => t(k, S.head)),
+    ...F.cases.flatMap((k) => k.years.map((y) => [k, y] as const)).map(([k, y], i): Cell[] => { const n = i + 7, sale = F.start * Math.pow(1 + k.rate, y.year), take = sale * (1 - sell), out = K.buying + K.yearly * y.year; return [t(k.name, S.label), { v: k.rate, s: S.inPct }, { v: y.year, s: S.inNum },
+      { f: `$B$3*(1+B${n})^C${n}`, v: r2(sale), s: S.money }, { f: `D${n}*(1-'Costs and return'!$B$12)`, v: r2(take), s: S.money }, { f: `'Costs and return'!$B$5*(1+'Costs and return'!$B$6)+'Costs and return'!$B$7+'Costs and return'!$B$8*C${n}`, v: r2(out), s: S.money },
+      { f: `E${n}-F${n}`, v: r2(take - out), s: S.money }, { f: `IF(AND(E${n}>0,F${n}>0),(E${n}/F${n})^(1/C${n})-1,"")`, v: out > 0 ? Math.pow(take / out, 1 / y.year) - 1 : "", s: S.pct }]; }),
+  ] } : null;
   const comp: Sheet = { name: "Comparable sales", cols: [44, 16, 18, 18, 48], merges: ["A2:E2"], freeze: 4, rows: [
-    [t("Comparable sales", S.title)], [t("Add completed sales of close matches, with evidence. Asking prices don't count. The average updates as you type.", S.note)], [],
+    [t("Comparable sales", S.title)], [t("Completed sales found in the research. Add more with evidence. Asking prices don't count. The average updates as you type.", S.note)], [],
     ["Item sold", "Date", "Price", "Against our price", "Evidence (link or reference)"].map((x) => t(x, S.head)),
-    ...Array.from({ length: 10 }, (_, i): Cell[] => [t(""), t(""), { s: S.inMoney }, { f: `IF(AND(C${i + 5}>0,'Costs and return'!$B$5>0),C${i + 5}/'Costs and return'!$B$5-1,"")`, v: "", s: S.pct }, t("")]),
-    [t("Average of sales entered", S.strong), t("", S.strong), { f: 'IF(COUNT(C5:C14)>0,AVERAGE(C5:C14),"")', v: "", s: S.strongMoney }, { f: `IF(AND(COUNT(C5:C14)>0,'Costs and return'!$B$5>0),C15/'Costs and return'!$B$5-1,"")`, v: "", s: S.strongPct }, t("", S.strong)],
+    ...Array.from({ length: 10 }, (_, i): Cell[] => { const q = sold[i]; return [t(q?.item ?? ""), t(q?.date ?? ""), q ? { v: q.price, s: S.inMoney } : { s: S.inMoney }, { f: `IF(AND(C${i + 5}>0,'Costs and return'!$B$5>0),C${i + 5}/'Costs and return'!$B$5-1,"")`, v: q && P ? q.price / P - 1 : "", s: S.pct }, t(q?.from ?? "")]; }),
+    [t("Average of sales entered", S.strong), t("", S.strong), { f: 'IF(COUNT(C5:C14)>0,AVERAGE(C5:C14),"")', v: avg || "", s: S.strongMoney }, { f: `IF(AND(COUNT(C5:C14)>0,'Costs and return'!$B$5>0),C15/'Costs and return'!$B$5-1,"")`, v: avg && P ? avg / P - 1 : "", s: S.strongPct }, t("", S.strong)],
   ] };
   const facts: Sheet = { name: "Deal facts", cols: [34, 70], rows: [[t(deal.title.slice(0, 200), S.title)], [], [t("Fact", S.head), t("Recorded value", S.head)], ...factsOf(deal).map(([a, b]): Cell[] => [t(a, S.label), t(b)]),
     [], [t("Research only. Not financial advice.", S.note)]] };
-  const sheets = [costs, scen, comp, facts], files: Record<string, Uint8Array> = {}, put = (n: string, x: string) => { files[n] = strToU8(x); };
+  const sheets = [costs, scen, ...(pred ? [pred] : []), comp, facts], files: Record<string, Uint8Array> = {}, put = (n: string, x: string) => { files[n] = strToU8(x); };
   put("[Content_Types].xml", `${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`);
   put("_rels/.rels", `${X}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`);
   put("docProps/core.xml", `${X}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${esc(deal.title)}</dc:title><dc:creator>${esc(BRAND)}</dc:creator></cp:coreProperties>`);

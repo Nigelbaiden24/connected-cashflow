@@ -51,6 +51,20 @@ export async function requireAdmin(req: Request, cors: Record<string, string>): 
   return deny(401, "Sign in as an admin to run this", cors);
 }
 
+// For AI features inside the signed-in product. The public anon key alone is not enough, so nobody
+// can spend credits without an account. Returns a 401 to send back, or null when the caller may go on.
+export async function requireUser(req: Request, cors: Record<string, string>): Promise<Response | null> {
+  const token = bearer(req), serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), url = Deno.env.get("SUPABASE_URL");
+  if (token && url && serviceKey) {
+    if (token === serviceKey) return null;
+    if (token !== Deno.env.get("SUPABASE_ANON_KEY")) {
+      const { data, error } = await createClient(url, serviceKey, { auth: { persistSession: false } }).auth.getUser(token);
+      if (!error && data?.user) return null;
+    }
+  }
+  return deny(401, "Please sign in to use this feature.", cors);
+}
+
 // Headers for one edge function calling another with the service key.
 export function internalHeaders(): Record<string, string> {
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";

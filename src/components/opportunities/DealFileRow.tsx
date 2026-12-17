@@ -8,7 +8,7 @@ const LOOK: Record<string, [typeof FileText, string]> = {
   xlsx: [FileSpreadsheet, "bg-emerald-50 text-emerald-600"], zip: [FileArchive, "bg-amber-50 text-amber-600"],
 };
 
-export function DealFileRow({ file, note }: { file: DealFile; note?: string }) {
+export function DealFileRow({ file, note, numbered }: { file: DealFile; note?: string; numbered?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [Icon, tint] = LOOK[file.kind] ?? [FileImage, "bg-slate-100 text-slate-600"];
   const get = async () => {
@@ -19,7 +19,7 @@ export function DealFileRow({ file, note }: { file: DealFile; note?: string }) {
     <button type="button" onClick={get} disabled={busy} className="flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tint}`}><Icon className="h-4 w-4" aria-hidden="true" /></span>
       <span className="min-w-0 flex-1">
-        <span className="block break-words text-sm font-medium">{file.name.replace(/^\d\d /, "").replace(/\.\w+$/, "")}</span>
+        <span className="block break-words text-sm font-medium">{(numbered ? file.name : file.name.replace(/^\d\d /, "")).replace(/\.\w+$/, "")}</span>
         <span className="block text-xs text-muted-foreground">{fileKind(file.kind)}, {fileSize(file.bytes)}{note ? `. ${note}` : ""}</span>
       </span>
       {busy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Download className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}

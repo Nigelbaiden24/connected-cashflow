@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { meteredFetch } from "../_shared/metered.ts";
 
 const corsHeaders = {
@@ -11,7 +12,7 @@ interface NewsArticle {
   description: string;
   url: string;
   image: string | null;
-  publishedAt: string;
+  publishedAt: string | null;
   source: {
     name: string;
     url: string;
@@ -23,15 +24,13 @@ interface NewsArticle {
 const NEWS_SOURCES = [
   { url: 'https://www.reuters.com/business/', name: 'Reuters', category: 'business' },
   { url: 'https://www.cnbc.com/world/?region=world', name: 'CNBC', category: 'markets' },
-  { url: 'https://www.bloomberg.com/markets', name: 'Bloomberg', category: 'markets' },
-  { url: 'https://www.ft.com/markets', name: 'Financial Times', category: 'markets' },
   { url: 'https://www.coindesk.com/', name: 'CoinDesk', category: 'crypto' },
 ];
 
 async function scrapeNewsWithFirecrawl(apiKey: string): Promise<NewsArticle[]> {
   const articles: NewsArticle[] = [];
   
-  const scrapePromises = NEWS_SOURCES.slice(0, 3).map(async (source) => {
+  const scrapePromises = NEWS_SOURCES.map(async (source) => {
     try {
       console.log(`Scraping ${source.name}...`);
       
@@ -43,10 +42,10 @@ async function scrapeNewsWithFirecrawl(apiKey: string): Promise<NewsArticle[]> {
         },
         body: JSON.stringify({
           url: source.url,
-          formats: ['markdown', 'links'],
+          formats: ['markdown'],
           onlyMainContent: true,
         }),
-      });
+      }, { cacheHours: 2 });
 
       if (!response.ok) {
         console.error(`Failed to scrape ${source.name}:`, response.status);
@@ -55,9 +54,8 @@ async function scrapeNewsWithFirecrawl(apiKey: string): Promise<NewsArticle[]> {
 
       const data = await response.json();
       const markdown = data.data?.markdown || data.markdown || '';
-      const links = data.data?.links || data.links || [];
       
-      const headlines = extractHeadlines(markdown, links, source);
+      const headlines = extractHeadlines(markdown, source);
       return headlines;
     } catch (error) {
       console.error(`Error scraping ${source.name}:`, error);
@@ -71,12 +69,11 @@ async function scrapeNewsWithFirecrawl(apiKey: string): Promise<NewsArticle[]> {
   return articles;
 }
 
-function extractHeadlines(markdown: string, links: string[], source: { name: string; url: string; category: string }): NewsArticle[] {
+function extractHeadlines(markdown: string, source: { name: string; url: string; category: string }): NewsArticle[] {
   const articles: NewsArticle[] = [];
-  const now = new Date();
-  
   const lines = markdown.split('\n');
   const headlinePatterns = [
+    /^(?:#+|[-*])?\s*\[([^\]]{20,150})\]\(/,
     /^#+\s*(.{20,150})$/,
     /^\*\*(.{20,150})\*\*$/,
     /^\[(.{20,150})\]\(([^)]+)\)/,
@@ -100,18 +97,16 @@ function extractHeadlines(markdown: string, links: string[], source: { name: str
             !title.toLowerCase().includes('sign in') &&
             !title.toLowerCase().includes('newsletter')) {
           
-          const relatedLink = links.find(l => 
-            l.includes(source.url.split('/')[2]) && 
-            !l.includes('login') && 
-            !l.includes('subscribe')
-          ) || source.url;
+          // The headline's own link, or the publisher's page if it has none.
+          const own = line.match(/\]\((https?:\/\/[^)\s]+)/)?.[1];
+          const relatedLink = own ?? source.url;
 
           articles.push({
             title,
-            description: title.substring(0, 120) + '...',
+            description: '',
             url: relatedLink,
             image: getStockImage(source.category, articleIndex),
-            publishedAt: new Date(now.getTime() - articleIndex * 45 * 60 * 1000).toISOString(),
+            publishedAt: null,
             source: { name: source.name, url: source.url },
             category: source.category,
           });
@@ -156,74 +151,18 @@ function getStockImage(category: string, index: number): string {
   return businessImages[index % businessImages.length];
 }
 
-async function generateAINews(count: number): Promise<NewsArticle[]> {
-  const apiKey = Deno.env.get("LOVABLE_API_KEY");
-  if (!apiKey) return [];
-
+/** Headlines already collected for Market Pulse: real articles with real links, at no extra cost. */
+async function pulseNews(): Promise<NewsArticle[]> {
   try {
-    const response = await meteredFetch("fetch-financial-news", "https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        temperature: 0.7,
-        messages: [
-          {
-            role: "system",
-            content: `You are a financial news aggregator. Generate exactly ${count} realistic, timely financial news items.\nReturn ONLY a JSON array with this exact schema:\n[{"title":"...","description":"...","category":"markets|crypto|business","source":"Reuters|Bloomberg|CNBC|FT|WSJ|MarketWatch|CoinDesk"}]\nConstraints: title <= 110 chars, description <= 160 chars. Keep them unique and relevant.`,
-          },
-          {
-            role: "user",
-            content: `Generate exactly ${count} unique items. Return JSON only.`,
-          },
-        ],
-      }),
+    const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    const { data } = await sb.from("market_pulse_items").select("title,summary,url,source,tags,published_at,image_url")
+      .in("kind", ["news", "article"]).eq("hidden", false).not("url", "is", null).order("created_at", { ascending: false }).limit(40);
+    return (data ?? []).map((x: any, i: number) => {
+      const category = /crypto|bitcoin|ethereum|blockchain/i.test(`${x.title} ${(x.tags ?? []).join(" ")}`) ? "crypto" : "markets";
+      return { title: x.title, description: x.summary ?? "", url: x.url, image: x.image_url ?? getStockImage(category, i), publishedAt: x.published_at ?? null,
+        source: { name: x.source ?? new URL(x.url).hostname, url: new URL(x.url).origin }, category };
     });
-
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => "");
-      console.error("AI news generation failed:", response.status, errorText);
-      return [];
-    }
-
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content || "";
-
-    const jsonMatch = content.match(/\[[\s\S]*\]/);
-    if (!jsonMatch) {
-      console.error("No JSON array found in AI response:", content.slice(0, 400));
-      return [];
-    }
-
-    const newsItems = JSON.parse(jsonMatch[0]);
-    const now = new Date();
-
-    console.log(`Generated ${Array.isArray(newsItems) ? newsItems.length : 0} AI news articles`);
-
-    if (!Array.isArray(newsItems)) return [];
-
-    return newsItems.map((item: any, index: number) => ({
-      title: String(item.title ?? "").trim(),
-      description: String(item.description ?? "").trim(),
-      url: `https://www.${String(item.source ?? "news")
-        .toLowerCase()
-        .replace(/\s/g, "")
-        .replace(/[^a-z]/g, "")}.com`,
-      image: getStockImage(item.category || "business", index),
-      publishedAt: new Date(now.getTime() - index * 20 * 60 * 1000).toISOString(),
-      source: {
-        name: item.source || "Financial News",
-        url: `https://www.${String(item.source ?? "news").toLowerCase().replace(/\s/g, "")}.com`,
-      },
-      category: item.category || "business",
-    }));
-  } catch (error) {
-    console.error("Error generating AI news:", error);
-    return [];
-  }
+  } catch { return []; }
 }
 
 async function generateAINewsRoundup(articles: NewsArticle[]): Promise<string | null> {
@@ -291,46 +230,10 @@ serve(async (req) => {
       }
     }
 
-    // Generate enough AI news to fill 10 pages (90 articles total)
-    const targetCount = 90;
-    const neededAINews = Math.max(0, targetCount - articles.length);
-    
-    if (neededAINews > 0) {
-      console.log(`Generating ${neededAINews} AI news articles in batches...`);
-      
-      // Generate in smaller batches for reliability
-      const batchSize = 15;
-      const batches = Math.ceil(neededAINews / batchSize);
-      
-      for (let i = 0; i < batches; i++) {
-        const batchCount = Math.min(batchSize, neededAINews - i * batchSize);
-        console.log(`Batch ${i + 1}/${batches}: generating ${batchCount} articles...`);
+    // Every article is a real one with a link. Nothing is written by AI to fill the page.
+    const pulse = await pulseNews();
+    if (pulse.length) { articles.push(...pulse); sources.push('Market Pulse'); }
 
-        // Retry until we actually get the requested count (LLMs sometimes return fewer)
-        const aiNews: NewsArticle[] = [];
-        let attempts = 0;
-        while (aiNews.length < batchCount && attempts < 3) {
-          const remaining = batchCount - aiNews.length;
-          const chunk = await generateAINews(remaining);
-          aiNews.push(...chunk);
-          attempts++;
-        }
-
-        // Offset timestamps for each batch
-        aiNews.forEach((article, idx) => {
-          const now = new Date();
-          article.publishedAt = new Date(now.getTime() - (articles.length + idx) * 20 * 60 * 1000).toISOString();
-        });
-
-        articles.push(...aiNews);
-        console.log(`Total articles so far: ${articles.length}`);
-      }
-      
-      if (!sources.includes('FlowPulse AI')) {
-        sources.push('FlowPulse AI');
-      }
-    }
-    
     console.log(`Final article count: ${articles.length}`);
 
     // Filter by category if specified
@@ -341,9 +244,6 @@ serve(async (req) => {
         (category === 'markets' && ['markets', 'business'].includes(a.category)) ||
         (category === 'crypto' && a.category === 'crypto')
       );
-      if (filteredArticles.length < 10) {
-        filteredArticles = articles;
-      }
     }
 
     // Remove duplicates by title (use full normalized title to avoid false-collisions)
@@ -361,7 +261,7 @@ serve(async (req) => {
 
     // Sort by date
     filteredArticles.sort((a, b) => 
-      new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
+      (b.publishedAt ? Date.parse(b.publishedAt) : 0) - (a.publishedAt ? Date.parse(a.publishedAt) : 0)
     );
 
     // Generate AI summary

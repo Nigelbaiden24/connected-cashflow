@@ -10,8 +10,21 @@ interface TranslationContextType {
 
 const TranslationContext = createContext<TranslationContextType | undefined>(undefined);
 
-// In-memory cache for translations
+// Translations are kept on the device, so each phrase is paid for once per language, not once per visit.
 const translationCache: Record<string, Record<string, string>> = {};
+const storeKey = (lang: string) => `fp-translations:${lang}`;
+const remembered = (lang: string): Record<string, string> => {
+  if (!translationCache[lang]) {
+    try { translationCache[lang] = JSON.parse(localStorage.getItem(storeKey(lang)) ?? "{}") ?? {}; } catch { translationCache[lang] = {}; }
+  }
+  return translationCache[lang];
+};
+const remember = (lang: string) => {
+  try {
+    const text = JSON.stringify(translationCache[lang]);
+    if (text.length < 600_000) localStorage.setItem(storeKey(lang), text);
+  } catch { /* storage is full or blocked: this visit still works */ }
+};
 
 // Pending texts queue for batching requests
 const pendingTexts: Set<string> = new Set();
@@ -57,11 +70,6 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setLanguage = (lang: string) => {
-    // Clear all cached translations for the old language
-    if (translationCache[language]) {
-      delete translationCache[language];
-    }
-    
     setLanguageState(lang);
     localStorage.setItem("preferredLanguage", lang);
     
@@ -74,7 +82,7 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
 
     const uniqueTexts = Array.from(new Set(texts));
     const textsToTranslate = uniqueTexts.filter(
-      text => !translationCache[language]?.[text]
+      text => !remembered(language)[text]
     );
 
     if (textsToTranslate.length === 0) return;
@@ -88,13 +96,11 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       if (error) throw error;
 
       if (data?.translations) {
-        if (!translationCache[language]) {
-          translationCache[language] = {};
-        }
-
+        const known = remembered(language);
         textsToTranslate.forEach((text, index) => {
-          translationCache[language][text] = data.translations[index];
+          known[text] = data.translations[index];
         });
+        remember(language);
 
         // Force re-render
         window.dispatchEvent(new Event("translationsloaded"));
@@ -110,9 +116,8 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     if (!text || language === "en") return text;
 
     // Return cached translation if available
-    if (translationCache[language]?.[text]) {
-      return translationCache[language][text];
-    }
+    const known = remembered(language)[text];
+    if (known) return known;
 
     // Queue for translation (batched to avoid rate limits)
     if (!pendingTexts.has(text)) {

@@ -52,10 +52,18 @@ export function providerOf(url: string): Provider {
   return "other";
 }
 
+// The same question asked again gets the saved answer. Only for features that ask on page load or produce
+// shared content: the key covers the whole request, so a changed record or prompt is always a new answer.
+export const AI_CACHE_HOURS: Record<string, number> = {
+  "translate-content": 24 * 30, "generate-page-image": 24 * 30, "generate-recruitment-image": 24 * 30, "enterprise-category-explainer": 24 * 7,
+  "business-recommendations": 24, "compliance-insights": 24, "fetch-financial-news": 12, "generate-ai-roundup": 6,
+};
+
 // Default cache lifetime per endpoint; 0 = never cache.
-export function defaultCacheHours(url: string, provider: Provider, opts: MeterOptions): number {
+export function defaultCacheHours(url: string, provider: Provider, opts: MeterOptions, fn = ""): number {
   if (opts.noCache) return 0;
   if (opts.cacheHours !== undefined) return opts.cacheHours;
+  if (provider === "ai") return AI_CACHE_HOURS[fn] ?? 0;
   if (provider !== "firecrawl") return 0;
   if (/\/scrape\b/.test(url)) return 12;
   if (/\/search\b/.test(url)) return 6;
@@ -75,6 +83,19 @@ export function overBudget(budget: Budget, provider: Provider, usedToday: number
   if (!budget.enabled || provider === "other") return false;
   const cap = provider === "ai" ? budget.daily_ai_calls : budget.daily_firecrawl_calls;
   return usedToday >= cap;
+}
+
+/** An AI answer worth keeping: finished, not empty, and valid if it is meant to be JSON. */
+export function usableAnswer(text: string): boolean {
+  try {
+    const choice = JSON.parse(text)?.choices?.[0], msg = choice?.message;
+    if (!msg || choice.finish_reason === "length") return false;
+    if (msg.images?.length || msg.tool_calls?.length) return true;
+    const body = String(msg.content ?? "").replace(/^\s*```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+    if (!body) return false;
+    if (/^[[{]/.test(body)) JSON.parse(body);
+    return true;
+  } catch { return false; }
 }
 
 async function sha256(s: string): Promise<string> {
@@ -148,7 +169,7 @@ export async function meteredFetch(fn: string, url: string, init: RequestInit = 
     streaming = parsed?.stream === true;
   } catch { /* not JSON */ }
   const endpoint = endpointOf(url);
-  const cacheHours = streaming ? 0 : defaultCacheHours(url, provider, opts);
+  const cacheHours = streaming ? 0 : defaultCacheHours(url, provider, opts, fn);
   const key = cacheHours > 0 ? await sha256(`${url}\n${body}`) : null;
 
   if (sb && key) {
@@ -199,7 +220,7 @@ export async function meteredFetch(fn: string, url: string, init: RequestInit = 
     completion_tokens: usage?.completion_tokens ?? null,
   });
 
-  if (key && res.ok && text) {
+  if (key && res.ok && text && (provider !== "ai" || usableAnswer(text))) {
     try {
       await sb.from("provider_cache").upsert({
         key, fn, provider, endpoint, body: text,

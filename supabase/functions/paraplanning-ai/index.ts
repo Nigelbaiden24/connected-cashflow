@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { requireUser } from "../_shared/guard.ts";
 import { meteredFetch } from "../_shared/metered.ts";
 
 const corsHeaders = {
@@ -8,6 +9,9 @@ const corsHeaders = {
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  const denied = await requireUser(req, corsHeaders);
+  if (denied) return denied;
 
   try {
     const { type, serviceTitle } = await req.json();

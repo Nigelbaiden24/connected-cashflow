@@ -12,7 +12,9 @@ serve(async (req) => {
   }
 
   try {
-    const { prompt, pageType } = await req.json();
+    await req.body?.cancel();
+    // One fixed picture, kept for a month: the caller can't choose the prompt, so nobody can spend credits through it.
+    const prompt = "Professional business communication concept with vibrant blue and purple gradients, abstract geometric shapes representing connectivity and messaging, modern minimalist style, high-tech aesthetic";
     
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {

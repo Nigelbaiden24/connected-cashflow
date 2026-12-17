@@ -7,6 +7,7 @@ import { siteOf } from "../_shared/sourcing/directory.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { meteredFetch } from "../_shared/metered.ts";
 import { identify } from "../_shared/guard.ts";
+import { EXPERT_BRIEF, EXPERT_NAMES, EXPERT_TOOLS, ExpertSession } from "../_shared/investmentExpert.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -14,7 +15,9 @@ const corsHeaders = {
 };
 
 const AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
-const MAX_STEPS = 6;
+const MAX_STEPS = 6, EXPERT_STEPS = 16, EXPERT_MS = 270_000;
+// The investment expert gets only the platform tools it needs, so each step sends fewer tokens.
+const EXPERT_SHARES = new Set(["query_table", "count_rows", "open_admin_tab", "run_pipeline_source", "set_sourcing_site", "approve_pending_item", "reject_pending_item", "update_record"]);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -43,6 +46,8 @@ COST CONTROLS (always mention when relevant)
 
 ADMIN TABS you can open with open_admin_tab: users, demo-requests, enquiries, ai-usage, data-pipeline, analyst-queue, saved-scrapes, stock-report-scraper, crypto-report-scraper, research-scraper, research-engine, research-ai, opportunities, opportunity-engine, ai-scanner, flowpulse-scraper, dm-finder, company-finder, investor-finder, company-registry, company-intelligence, funding-signals, deal-flow, startup-discovery, stocks-crypto, featured-picks, reports, newsletters, commentary, learning, videos, watchlists, market-trends, alerts, risk-compliance, compliance, portfolios, fund-scoring, fund-analyst, insights-requests, purchasable-reports, crm, document-generator, pdf-generator, calendar, planner, news, push-notifications, api-management, settings.
 
+SAVING CREDITS: when asked to review spend, read ai_usage and ai_usage_log by function. Name the biggest spenders, what triggers them, and the cheapest fix: fewer scheduled runs, fewer categories a run, a lower daily limit. Chat, page pictures, translations and page insights are already saved and reused, so don't suggest switching features off for those.
+
 HOW YOU WORK
 - Look before you speak: use the read tools to check real data instead of guessing. Never invent records, numbers or IDs.
 - Changes go through action tools. Calling one does NOT run it — it shows the admin a Confirm card. Say clearly what will happen and that it awaits their confirmation. Propose the smallest set of actions that does the job; never repeat a proposal already waiting.
@@ -56,7 +61,7 @@ const fn = (name: string, description: string, properties: Record<string, unknow
 });
 
 const READ_TABLES = [
-  "pipeline_schedule", "pipeline_runs", "pipeline_pending_items", "sourcing_sites", "opportunity_products", "opportunities", "opportunity_inquiries",
+  "pipeline_schedule", "pipeline_runs", "pipeline_pending_items", "sourcing_sites", "opportunity_products", "deal_packages", "deal_package_files", "opportunities", "opportunity_inquiries",
   "analyst_briefs", "analyst_opportunities", "analyst_signals", "analyst_pipeline_runs", "analyst_pipeline_settings",
   "generated_research_reports", "research_scraper_schedules", "research_generation_queue", "orchestrated_reports",
   "intel_events", "intel_companies", "intel_alerts", "intel_sources", "intel_source_runs",
@@ -241,7 +246,9 @@ async function runRead(sb: SupabaseClient, name: string, args: any): Promise<unk
       const columns = typeof args.columns === "string" && /^[a-z0-9_,\s*]+$/i.test(args.columns) ? args.columns : "*";
       let q = applyFilters(sb.from(args.table).select(columns), args.filters);
       if (args.order_by && /^[a-z_][a-z0-9_]*$/i.test(args.order_by)) q = q.order(args.order_by, { ascending: args.ascending === true });
-      const { data, error } = await q.limit(Math.min(50, Math.max(1, Number(args.limit) || 15)));
+      // A deal folder's saved research is long and of no use here.
+      const { data: found, error } = await q.limit(Math.min(50, Math.max(1, Number(args.limit) || 15)));
+      const data = args.table === "deal_packages" ? ((found ?? []) as any[]).map(({ draft: _draft, ...r }) => r) : found;
       return error ? { error: error.message } : { rows: trimRows(data ?? []), count: data?.length ?? 0 };
     }
     case "count_rows": {
@@ -417,63 +424,88 @@ Deno.serve(async (req) => {
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
 
-    const history = (Array.isArray(body?.messages) ? body.messages : [])
-      .filter((m: any) => (m?.role === "user" || m?.role === "assistant") && typeof m?.content === "string")
-      .slice(-24)
-      .map((m: any) => ({ role: m.role, content: m.content.slice(0, 8000) }));
+    const expert = body?.mode === "investment", past = expert ? 14 : 20;
+    const turns = (Array.isArray(body?.messages) ? body.messages : [])
+      .filter((m: any) => (m?.role === "user" || m?.role === "assistant") && typeof m?.content === "string").slice(-past);
+    // Older turns are shortened: they are paid for again on every step.
+    const history = turns.map((m: any, i: number) => ({ role: m.role, content: m.content.slice(0, i >= turns.length - 3 ? 8000 : 2500) }));
     if (!history.length) return json({ error: "No message" }, 400);
 
-    const model = body?.deep ? "google/gemini-2.5-pro" : "google/gemini-2.5-flash";
+    // Looking things up is done by the cheaper model. The stronger one writes the expert's final answer, or everything in deep mode.
+    const PRO = "google/gemini-2.5-pro", model = body?.deep ? PRO : "google/gemini-2.5-flash";
     const context = typeof body?.context === "string" ? `\n\nThe admin is currently on the "${body.context.slice(0, 60)}" tab.` : "";
     const messages: any[] = [
-      { role: "system", content: `${PLAYBOOK}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}` },
+      { role: "system", content: `${expert ? EXPERT_BRIEF : PLAYBOOK}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}` },
       ...history,
     ];
-    const tools = [...READ_TOOLS, ...ACTION_TOOLS];
-    const proposals: Array<{ id: string; tool: string; args: unknown; summary: string }> = [];
-    const uiActions: Array<{ type: string; tab?: string }> = [];
-    const activity: string[] = [];
+    const all = [...READ_TOOLS, ...ACTION_TOOLS], tools = expert ? [...EXPERT_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))] : all, allowed = new Set(tools.map((t) => t.function.name));
+    const session = new ExpertSession(sb, auth, caller.userId);
+    for (const m of history) session.meet(m.content);
+    const started = Date.now(), steps = expert ? EXPERT_STEPS : MAX_STEPS;
 
-    for (let step = 0; step < MAX_STEPS; step++) {
-      const res = await meteredFetch("admin-agent", AI_URL, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model, messages, tools }),
-      });
-      if (!res.ok) {
-        const t = await res.text();
-        const msg = res.status === 402 ? "The AI budget or credits are exhausted — check Admin › AI Usage." :
-          res.status === 429 ? "The AI service is rate-limiting; try again in a moment." : `AI error ${res.status}: ${t.slice(0, 200)}`;
-        return json({ reply: msg, proposals, ui_actions: uiActions, activity }, 200);
-      }
-      const data = await res.json();
-      const msg = data?.choices?.[0]?.message;
-      const calls = msg?.tool_calls ?? [];
-      if (!calls.length) {
-        return json({ reply: msg?.content ?? "", proposals, ui_actions: uiActions, activity });
-      }
-      messages.push({ role: "assistant", content: msg.content ?? "", tool_calls: calls });
-      for (const call of calls) {
-        const name = call.function?.name;
-        let args: any = {};
-        try { args = JSON.parse(call.function?.arguments || "{}"); } catch { /* empty */ }
-        let result: unknown;
-        if (name === "open_admin_tab") {
-          uiActions.push({ type: "open_tab", tab: String(args.tab ?? "") });
-          result = { opened: args.tab };
-        } else if (ACTION_NAMES.has(name)) {
-          const id = `p${proposals.length + 1}`;
-          proposals.push({ id, tool: name, args, summary: describe(name, args) });
-          result = { status: "awaiting_admin_confirmation", proposal_id: id, note: "Not executed yet. The admin sees a Confirm card." };
-        } else {
-          activity.push(name);
-          try { result = await runRead(sb, name, args); } catch (e) { result = { error: (e as Error).message }; }
+    const work = async (): Promise<Record<string, unknown>> => {
+      const proposals: Array<{ id: string; tool: string; args: unknown; summary: string }> = [], uiActions: Array<{ type: string; tab?: string }> = [], activity: string[] = [], folders: unknown[] = [];
+      const done = (reply: string) => ({ reply, proposals, ui_actions: uiActions, activity, folders });
+      let researched = false, finishing = false, draft = "";
+      for (let step = 0; step < steps; step++) {
+        // On the last step, or when time is short, it must answer with what it has.
+        const last = finishing || step === steps - 1 || (expert && Date.now() - started > EXPERT_MS);
+        if (last && step) messages.push({ role: "user", content: finishing ? "[Research is finished. Write the answer.]" : "[Answer now with what you have found. Say what is unfinished.]" });
+        const res = await meteredFetch("admin-agent", AI_URL, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ model: last && researched ? PRO : model, messages, tools, ...(last && step ? { tool_choice: "none" } : {}) }),
+        });
+        if (!res.ok) {
+          const t = await res.text();
+          if (draft) return done(draft);
+          return done(res.status === 402 ? "The AI budget or credits are used up. Check Admin › AI Usage." : res.status === 429 ? "The AI service is busy. Try again in a moment." : `AI error ${res.status}: ${t.slice(0, 200)}`);
         }
-        const content = JSON.stringify(result);
-        messages.push({ role: "tool", tool_call_id: call.id, content: content.length > 14000 ? content.slice(0, 14000) + "…(truncated)" : content });
+        const msg = (await res.json())?.choices?.[0]?.message, calls = msg?.tool_calls ?? [];
+        if (!calls.length && researched && !last && model !== PRO) { finishing = true; draft = msg?.content ?? ""; step = Math.min(step, steps - 2); continue; }
+        if (!calls.length || last) return done(msg?.content || draft || "I couldn't finish that. Try again, or narrow it down.");
+        messages.push({ role: "assistant", content: msg.content ?? "", tool_calls: calls });
+        for (const call of calls) {
+          const name = call.function?.name;
+          let args: any = {};
+          try { args = JSON.parse(call.function?.arguments || "{}"); } catch { /* empty */ }
+          let result: any;
+          if (!allowed.has(name)) result = { error: "That tool isn't available here." };
+          else if (name === "open_admin_tab") {
+            uiActions.push({ type: "open_tab", tab: String(args.tab ?? "") });
+            result = { opened: args.tab };
+          } else if (ACTION_NAMES.has(name)) {
+            const id = `p${proposals.length + 1}`;
+            proposals.push({ id, tool: name, args, summary: describe(name, args) });
+            result = { status: "awaiting_admin_confirmation", proposal_id: id, note: "Not executed yet. The admin sees a Confirm card." };
+          } else {
+            activity.push(name); if (EXPERT_NAMES.has(name)) researched = true;
+            try { result = EXPERT_NAMES.has(name) ? await session.run(name, args) : await runRead(sb, name, args); } catch (e) { result = { error: (e as Error).message }; }
+            if (result?.started) folders.push(result);
+            if (result?.started || result?.saved) await sb.from("audit_logs").insert({ user_id: caller.userId, action: `admin_agent.${name}`, details: { result } } as any).then(() => {}, () => {});
+          }
+          const content = JSON.stringify(result) ?? "{}", cap = expert ? 7000 : 10000;
+          if (name === "query_table") session.meet(content);
+          messages.push({ role: "tool", tool_call_id: call.id, content: content.length > cap ? content.slice(0, cap) + "…(truncated)" : content });
+        }
       }
-    }
-    return json({ reply: "I ran out of steps for this request — ask me to continue or narrow it down.", proposals, ui_actions: uiActions, activity });
+      return done("I ran out of steps for this request. Ask me to continue, or narrow it down.");
+    };
+    if (!expert) return json(await work());
+
+    // Research takes minutes and a silent request is cut off, so spaces are sent while it works. They are valid before JSON.
+    const enc = new TextEncoder(); let beat: ReturnType<typeof setInterval> | undefined;
+    return new Response(new ReadableStream({
+      async start(c) {
+        const send = (t: string) => { try { c.enqueue(enc.encode(t)); } catch { /* the page was closed */ } };
+        send(" "); beat = setInterval(() => send(" "), 10_000);
+        let out: unknown;
+        try { out = await work(); } catch (e) { console.error("admin-agent error:", e); out = { error: (e as Error).message }; }
+        clearInterval(beat); send(JSON.stringify(out));
+        try { c.close(); } catch { /* already closed */ }
+      },
+      cancel() { clearInterval(beat); },
+    }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (e) {
     console.error("admin-agent error:", e);
     return json({ error: (e as Error).message }, 500);

@@ -25,7 +25,7 @@ interface NewsArticle {
   content?: string;
   url: string;
   image: string | null;
-  publishedAt: string;
+  publishedAt: string | null;
   source: {
     name: string;
     url: string;
@@ -75,7 +75,7 @@ export function FinancialNewsFeed() {
 
   useEffect(() => {
     fetchNews();
-    const interval = setInterval(() => fetchNews(), 5 * 60 * 1000);
+    const interval = setInterval(() => { if (!document.hidden) fetchNews(); }, 60 * 60 * 1000);
     return () => clearInterval(interval);
   }, [activeCategory]);
 
@@ -107,7 +107,7 @@ export function FinancialNewsFeed() {
           <div>
             <h2 className="text-2xl font-bold">Financial News</h2>
             <p className="text-sm text-muted-foreground">
-              Real-time financial news from trusted sources
+              Headlines from named publishers, with links to the full story
             </p>
           </div>
         </div>
@@ -141,7 +141,7 @@ export function FinancialNewsFeed() {
               <div>
                 <h3 className="font-semibold text-sm mb-1 flex items-center gap-2">
                   AI Market Summary
-                  <Badge variant="secondary" className="text-xs">Live</Badge>
+                  
                 </h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">
                   {newsData.aiSummary}
@@ -236,7 +236,7 @@ export function FinancialNewsFeed() {
 
               {/* Page Info */}
               <div className="text-center text-sm text-muted-foreground mt-2">
-                Page {currentPage} of {totalPages} • {allArticles.length} articles
+                {allArticles.length ? `Page ${currentPage} of ${totalPages}. ${allArticles.length} articles` : "No headlines are available right now. Try again later."}
               </div>
             </>
           )}
@@ -279,9 +279,11 @@ function NewsCard({ article }: { article: NewsArticle }) {
           <Badge variant="secondary" className="text-xs">
             {article.source.name}
           </Badge>
-          <span className="text-xs text-muted-foreground">
-            {formatDistanceToNow(new Date(article.publishedAt), { addSuffix: true })}
-          </span>
+          {article.publishedAt && (
+            <span className="text-xs text-muted-foreground">
+              {formatDistanceToNow(new Date(article.publishedAt), { addSuffix: true })}
+            </span>
+          )}
         </div>
         
         <h3 className="font-semibold text-sm line-clamp-2 mb-2 group-hover:text-primary transition-colors">
