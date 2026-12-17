@@ -10,6 +10,8 @@ import { identify } from "../_shared/guard.ts";
 import { Desk, DESK_BRIEF, DESK_NAMES, DESK_TOOLS, SCAN_CATEGORIES, stepLabel } from "../_shared/agentDesk.ts";
 import { EXPERT_BRIEF, EXPERT_NAMES, EXPERT_TOOLS, ExpertSession } from "../_shared/investmentExpert.ts";
 
+/** Not posted to the public site without clearance. The same list is in src/lib/agentDesk.ts. */
+const REGULATED = new Set(["alternatives", "esg", "fractional_pe_vc", "private_market_platforms", "capital_protected_notes", "thematics_packaged", "copy_trading", "royalties", "mini_bonds", "insurance_investments", "entertainment_finance", "sports_investments"]);
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -130,8 +132,8 @@ const ACTION_TOOLS = [
     key: { type: "string", description: "pipeline: source name; research: schedule id" },
     enabled: { type: "boolean" },
   }, ["kind", "key", "enabled"]),
-  fn("approve_pending_item", "Approve a staged pipeline item and publish it to Opportunity Intelligence.", {
-    item_id: { type: "string" }, platform: { type: "string", enum: ["investor", "finance", "both"] },
+  fn("approve_pending_item", "Approve a staged deal and post it to the Stanford Berkswell opportunities page. Regulated types (funds, shares, notes, bonds, royalties and similar) are approved but not posted: the administrator posts those in Deals after confirming clearance.", {
+    item_id: { type: "string" },
   }, ["item_id"]),
   fn("reject_pending_item", "Reject a staged pipeline item.", { item_id: { type: "string" } }, ["item_id"]),
   fn("set_report_status", "Promote (publish), archive or return a research report to draft.", {
@@ -277,7 +279,7 @@ function describe(name: string, a: any): string {
     case "set_sourcing_site": return `Set ${a.site} to ${a.status}`;
     case "run_analyst_pipeline": return `Run the analyst pipeline${a.stages?.length ? ` (${a.stages.join(", ")})` : ""} now (uses credits)`;
     case "set_schedule_enabled": return `${a.enabled ? "Enable" : "Disable"} ${a.kind} schedule ${a.key}`;
-    case "approve_pending_item": return `Approve and publish pipeline item ${a.item_id} to ${a.platform ?? "investor"}`;
+    case "approve_pending_item": return `Approve deal ${a.item_id} and post it to the Stanford Berkswell opportunities page`;
     case "reject_pending_item": return `Reject pipeline item ${a.item_id}`;
     case "set_report_status": return `Set research report ${a.report_id} to ${a.status}${a.status === "promoted" ? " (publishes it)" : ""}`;
     case "generate_research_report": return `Generate a ${a.asset_type} research report on "${a.topic}"${a.ticker ? ` (${a.ticker})` : ""} as a draft (uses credits)`;
@@ -345,12 +347,15 @@ async function runAction(sb: SupabaseClient, name: string, a: any, auth: string,
       return { updated: data.length };
     }
     case "approve_pending_item": {
+      const { data: item } = await sb.from("pipeline_pending_items").select("category,enriched_payload").eq("id", a.item_id).maybeSingle();
+      const kind = String(item?.enriched_payload?.category_key ?? item?.enriched_payload?.category ?? item?.category ?? "").toLowerCase().trim().replace(/[\s-]+/g, "_");
+      const held = REGULATED.has(kind);
       const { data, error } = await sb.rpc("approve_pending_item", {
-        _item_id: a.item_id, _target_table: "opportunity_products", _platform: a.platform ?? "investor",
+        _item_id: a.item_id, _target_table: "opportunity_products", _platform: held ? "investor" : "stanford-berkswell",
       });
       if (error) throw error;
       if ((data as any)?.ok === false) throw new Error((data as any)?.error ?? "Could not promote");
-      return data;
+      return held ? { ...(data as any), note: "Approved, but not posted: this is a regulated type of investment. Post it from Deals, Not on the site, after confirming clearance." } : data;
     }
     case "reject_pending_item": {
       const { data, error } = await sb.from("pipeline_pending_items")

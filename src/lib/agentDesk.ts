@@ -1,6 +1,5 @@
 // The FlowPulse Agent's desk: saved conversations, and the one queue of deals it shares with the scraper.
 import { supabase } from "@/integrations/supabase/client";
-import { notifyEvent } from "@/lib/pushEvents";
 import type { DealFile } from "@/lib/dealPackages";
 import type { SourceCheck } from "@/lib/sourceCheck";
 
@@ -91,29 +90,44 @@ export interface Assessment {
 export interface Deal {
   id: string; kind: "found" | "draft" | "live"; title: string; category: string; price: number | null; currency: string; estimated: boolean; url: string | null; summary: string | null;
   check?: SourceCheck | null; assessment?: Assessment | null; score: number; at: string; payload: any; tags: string[]; ref?: string | null; folder?: string | null;
+  image: string | null; drawn: boolean;
 }
-export interface DealFlow { assess: Deal[]; decide: Deal[]; live: Deal[] }
+/** Waiting for approval, posted on the Stanford Berkswell opportunities page, and live in the database but not posted there. */
+export interface DealFlow { approve: Deal[]; live: Deal[]; off: Deal[] }
+
+/** The platform value the Stanford Berkswell site reads. Only a deal with it appears on the opportunities page. */
+export const SITE = "stanford-berkswell";
+/** Shares, funds, notes and similar. Promoting these to the public in the UK normally needs an FCA-authorised firm's approval. */
+const REGULATED = new Set(["alternatives", "esg", "fractional_pe_vc", "private_market_platforms", "capital_protected_notes", "thematics_packaged", "copy_trading", "royalties", "mini_bonds", "insurance_investments", "entertainment_finance", "sports_investments"]);
+export const needsClearance = (d: Deal) => REGULATED.has(d.category.toLowerCase().trim().replace(/[\s-]+/g, "_"));
+
+// The same picture the database keeps when a deal is approved: stock photos don't count.
+const IMAGE_KEYS = ["generated_thumbnail_url", "ai_thumbnail_url", "thumbnail_url", "image_url", "image", "logo_url", "cover_image", "hero_image", "og_image", "imageUrl"];
+const usable = (u: unknown): u is string => typeof u === "string" && /^https?:\/\//i.test(u) && !/unsplash\.com|picsum\.photos|placehold/i.test(u);
+const imageOf = (e: any): string | null => IMAGE_KEYS.map((k) => e?.[k]).find(usable) ?? (Array.isArray(e?.images) ? e.images.find(usable) : null) ?? null;
 
 const product = (d: any, kind: "draft" | "live", folder?: any): Deal => ({
   id: d.id, kind, title: d.title, category: d.category, price: Number(d.price) || null, currency: d.price_currency ?? "GBP", estimated: d.product_details?.price_basis === "verified_comparables",
   url: d.product_details?.source_url ?? null, summary: d.short_description, check: d.product_details?.source_check, assessment: d.product_details?.assessment ?? null, score: 0, at: d.created_at, payload: d.product_details ?? {}, tags: [], ref: folder?.ref, folder: folder?.status,
+  image: d.thumbnail_url || null, drawn: !!d.thumbnail_url && d.thumbnail_url === d.product_details?.generated_thumbnail_url,
 });
 export async function loadDeals(): Promise<DealFlow> {
-  const cols = "id,title,category,price,price_currency,product_details,short_description,status,created_at";
+  const cols = "id,title,category,price,price_currency,product_details,short_description,status,created_at,thumbnail_url,platform";
   const [found, drafts, live, folders] = await Promise.all([
     db("pipeline_pending_items").select("*").eq("status", "pending").eq("target_table", "opportunity_products").order("created_at", { ascending: false }).limit(150),
     db("opportunity_products").select(cols).eq("source", "agent").eq("status", "draft").order("created_at", { ascending: false }).limit(50),
-    db("opportunity_products").select(cols).eq("status", "active").order("created_at", { ascending: false }).limit(60),
+    db("opportunity_products").select(cols).eq("status", "active").order("created_at", { ascending: false }).limit(300),
     db("deal_packages").select("*").order("updated_at", { ascending: false }).limit(300),
   ]);
   if (found.error) throw found.error;
   const folder = new Map<string, any>((folders.data ?? []).map((f: any) => [f.opportunity_id, f]));
-  const scraped = (found.data as any[]).map((d): Deal => { const e = d.enriched_payload ?? d.raw_payload ?? {}; return { id: d.id, kind: "found", title: d.title, category: e.category_key ?? d.category ?? "", price: Number(e.price) || null, currency: e.currency ?? "GBP", estimated: e.price_is_estimated === true, url: d.source_url, summary: d.summary, check: e.source_check, assessment: d.assessment ?? null, score: Number(d.ai_score) || 0, at: d.created_at, payload: e, tags: d.ai_tags ?? [] }; });
-  const rank = { pursue: 0, hold: 1, reject: 2 };
+  const scraped = (found.data as any[]).map((d): Deal => { const e = d.enriched_payload ?? d.raw_payload ?? {}; return { id: d.id, kind: "found", title: d.title, category: e.category_key ?? d.category ?? "", price: Number(e.price) || null, currency: e.currency ?? "GBP", estimated: e.price_is_estimated === true, url: d.source_url, summary: d.summary, check: e.source_check, assessment: d.assessment ?? null, score: Number(d.ai_score) || 0, at: d.created_at, payload: e, tags: d.ai_tags ?? [], image: imageOf(e), drawn: !!e.generated_thumbnail_url }; });
+  // Worth buying first, then finds nobody has judged, then holds and rejects.
+  const rank = (d: Deal) => (d.assessment ? { pursue: 0, hold: 2, reject: 3 }[d.assessment.verdict] : 1), active = (live.data ?? []) as any[];
   return {
-    assess: scraped.filter((d) => !d.assessment).sort((a, b) => b.score - a.score),
-    decide: [...(drafts.data ?? []).map((d: any) => product(d, "draft", folder.get(d.id))), ...scraped.filter((d) => d.assessment)].sort((a, b) => (a.assessment ? rank[a.assessment.verdict as VerdictWord] : 1) - (b.assessment ? rank[b.assessment.verdict as VerdictWord] : 1)),
-    live: (live.data ?? []).map((d: any) => product(d, "live", folder.get(d.id))),
+    approve: [...(drafts.data ?? []).map((d: any) => product(d, "draft", folder.get(d.id))), ...scraped].sort((a, b) => rank(a) - rank(b) || b.score - a.score),
+    live: active.filter((d) => d.platform === SITE).map((d) => product(d, "live", folder.get(d.id))),
+    off: active.filter((d) => d.platform !== SITE).map((d) => product(d, "live", folder.get(d.id))),
   };
 }
 /** Researches one deal's price and saves it with its evidence. Says what was found, or why there is no price. */
@@ -126,19 +140,24 @@ export async function findPrice(id: string): Promise<{ found: boolean; text: str
   if (!one || one.error) throw new Error(one?.error ?? "The price couldn't be researched.");
   return { found: one.price !== null, text: one.price !== null ? `${price(one.price, one.currency)}. ${one.why}` : one.why };
 }
-/** Publishes a scraped deal. Its picture is made first; a failed picture doesn't stop it. */
-async function approveFound(id: string): Promise<void> {
-  await supabase.functions.invoke("generate-opportunity-thumbnail", { body: { item_id: id } }).catch(() => null);
-  const { data, error } = await supabase.rpc("approve_pending_item" as any, { _item_id: id, _target_table: "opportunity_products", _platform: "investor" } as any);
+/** Approves a deal and posts it to the Stanford Berkswell opportunities page. Returns its id there. */
+export async function approveDeal(d: Deal): Promise<string> {
+  if (d.kind !== "found") {
+    const { data, error } = await db("opportunity_products").update({ status: "active", platform: SITE }).eq("id", d.id).in("status", ["draft", "active"]).select("id");
+    if (error) throw error; if (!data?.length) throw new Error("The deal wasn't posted.");
+    return d.id;
+  }
+  // The listing's own picture is kept. One is drawn only when there is none, and the site labels it as an illustration.
+  if (!d.image) await supabase.functions.invoke("generate-opportunity-thumbnail", { body: { item_id: d.id } }).catch(() => null);
+  const { data, error } = await supabase.rpc("approve_pending_item" as any, { _item_id: d.id, _target_table: "opportunity_products", _platform: SITE } as any);
   if (error) throw error;
-  const r = data as any; if (!r?.ok) throw new Error(r?.error ?? "The deal wasn't approved.");
-  if (r.id) notifyEvent({ event: "deal_published", id: r.id });
+  const r = data as any; if (!r?.ok || !r.id) throw new Error(r?.error ?? "The deal wasn't approved.");
+  return r.id;
 }
-export async function approveDeal(d: Deal): Promise<void> {
-  if (d.kind === "found") return approveFound(d.id);
-  const { data, error } = await db("opportunity_products").update({ status: "active" }).eq("id", d.id).eq("status", "draft").select("id");
-  if (error) throw error; if (!data?.length) throw new Error("The deal wasn't published.");
-  notifyEvent({ event: "deal_published", id: d.id });
+/** Takes a deal off the opportunities page. It stays here and can be posted again. */
+export async function takeOffSite(d: Deal): Promise<void> {
+  const { data, error } = await db("opportunity_products").update({ platform: "investor" }).eq("id", d.id).eq("platform", SITE).select("id");
+  if (error) throw error; if (!data?.length) throw new Error("The deal wasn't taken off the site.");
 }
 export async function rejectDeal(d: Deal): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser();

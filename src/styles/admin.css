@@ -211,3 +211,11 @@ html.fp-admin-ui { --tile: hsl(220 20% 98%); --tile-hover: hsl(220 18% 95%); --t
 .fp-work [class~="text-secondary"], .fp-work [class*="text-secondary/"], .fp-work [class~="text-accent"], .fp-work [class*="text-accent/"] { color: hsl(var(--primary)); }
 .cal-pill { white-space: nowrap; flex-shrink: 0; }
 .ag-card .cal-pill { padding: 0 .65rem; }
+
+/* A deal as a folder: a tab, and a body with the item's picture on the front. */
+.ag-folder { display: flex; flex-direction: column; min-width: 0; }
+.ag-folder-tab { display: inline-flex; align-items: center; gap: .4rem; align-self: flex-start; max-width: 75%; padding: .35rem .8rem .3rem; border-radius: .75rem .75rem 0 0; font-size: .72rem; font-weight: 600; color: var(--glow);
+  background: color-mix(in srgb, var(--glow) 14%, var(--tile)); border: 1px solid var(--tile-line); border-bottom: 0; }
+.ag-folder-body { display: flex; flex: 1; flex-direction: column; overflow: hidden; border-radius: 0 1rem 1rem 1rem; background: var(--tile); border: 1px solid var(--tile-line); transition: background .15s, border-color .15s; }
+.ag-folder:hover .ag-folder-body { background: var(--tile-hover); border-color: color-mix(in srgb, var(--glow) 35%, var(--tile-line)); }
+.ag-folder .cal-pill { padding: 0 .65rem; }

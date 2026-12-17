@@ -141,7 +141,8 @@ function CompanyForm() {
   );
 }
 
-function Folder({ id }: { id: string }) {
+/** The documents of one deal. */
+export function Folder({ id }: { id: string }) {
   const [pkg, setPkg] = useState<DealPackage | null | undefined>(undefined);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);

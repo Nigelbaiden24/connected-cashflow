@@ -1,20 +1,26 @@
 import { useState } from "react";
-import { Check, ExternalLink, FolderOpen, Loader2, Scale, Search, X } from "lucide-react";
+import { Check, ExternalLink, EyeOff, Folder as FolderIcon, FolderOpen, Loader2, Scale, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DealPackageDialog } from "@/components/admin/DealPackages";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Folder } from "@/components/admin/DealPackages";
 import { LIVE_DEAL_CATEGORIES } from "@/components/admin/OpportunityPricingPanel";
 import { ScrapeItemView } from "@/components/admin/ScrapeItemView";
 import { SellerBadge, SellerChecks } from "@/components/admin/SourcingSites";
-import { approveDeal, findPrice, price, rejectDeal, type Assessment, type Deal, type DealFlow as Flow, type VerdictWord } from "@/lib/agentDesk";
+import { approveDeal, findPrice, needsClearance, price, rejectDeal, takeOffSite, type Assessment, type Deal, type DealFlow as Flow, type VerdictWord } from "@/lib/agentDesk";
+import { createPackage } from "@/lib/dealPackages";
 import { cn } from "@/lib/utils";
 
 export const categoryName = (c: string) => LIVE_DEAL_CATEGORIES[c] ?? c.replace(/_/g, " ");
 const WORD: Record<VerdictWord, string> = { pursue: "Pursue", hold: "Hold", reject: "Reject" };
 export const Verdict = ({ v }: { v: VerdictWord }) => <span className={cn("ag-verdict", `is-${v}`)}>{WORD[v]}</span>;
-const STAGES = [["assess", "To assess", "New finds the agent hasn't judged yet. Run a scan to bring in more."], ["decide", "Your decision", "Deals the agent has judged or saved wait here until you approve or reject them."], ["live", "Live", "Deals you approve appear here with their document folders."]] as const;
+const STAGES = [
+  ["approve", "To approve", "Nothing is waiting. Deals the agent and the scraper find appear here for you to approve."],
+  ["live", "On the site", "Deals you approve appear here and on the Stanford Berkswell opportunities page."],
+  ["off", "Not on the site", "Nothing here. Earlier deals, and any you take off the site, are kept here."],
+] as const;
 export type Stage = (typeof STAGES)[number][0];
 
 /** Where the asking price sits against the comparable sales the agent confirmed. */
@@ -45,81 +51,119 @@ function AssessmentView({ a }: { a: Assessment }) {
   );
 }
 
+/** The picture on the front of a deal's folder. */
+function Cover({ d, className }: { d: Deal; className?: string }) {
+  const [broken, setBroken] = useState(false);
+  return (
+    <span className={cn("relative block overflow-hidden bg-muted", className)}>
+      {d.image && !broken ? <img src={d.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="absolute inset-0 h-full w-full object-cover" /> : <FolderIcon className="absolute inset-0 m-auto h-8 w-8 text-muted-foreground/60" aria-hidden />}
+      {d.image && d.drawn && !broken && <span className="absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] text-white">Illustration</span>}
+    </span>
+  );
+}
+
 interface Props { flow: Flow | null; error?: boolean; compact?: boolean; stage: Stage; onStage: (s: Stage) => void; onAsk: (prompt: string) => void; onChanged: () => void; busyAgent?: boolean }
 export const assessPrompt = (ds: Deal[]) => ds.length === 1 ? `Assess this deal and record your verdict: ${ds[0]!.title} (deal_id ${ds[0]!.id})` : `Assess these deals and record a verdict on each:\n${ds.map((d) => `- ${d.title} (deal_id ${d.id})`).join("\n")}`;
 
-/** The one queue of deals: what the scraper found, what the agent thinks of it, and what you have approved. */
+type Confirm = { deal: Deal; act: "approve" | "reject" };
+
+/** The one queue of deals, each shown as a folder: what's waiting for approval, what's on the site, and what isn't. */
 export function DealFlow({ flow, error, compact, stage, onStage, onAsk, onChanged, busyAgent }: Props) {
-  const [open, setOpen] = useState<Deal | null>(null), [folder, setFolder] = useState<{ id: string; title: string } | null>(null), [busy, setBusy] = useState(""), [confirm, setConfirm] = useState<{ deal: Deal; act: "approve" | "reject" } | null>(null);
+  const [open, setOpen] = useState<{ deal: Deal; tab: "deal" | "documents" } | null>(null), [busy, setBusy] = useState(""), [confirm, setConfirm] = useState<Confirm | null>(null), [cleared, setCleared] = useState(false), [withFolder, setWithFolder] = useState(false);
   const [category, setCategory] = useState(""), [q, setQ] = useState(""), [pricing, setPricing] = useState<string | null>(null);
-  const decide = async (d: Deal, act: "approve" | "reject") => {
+  const ask = (c: Confirm) => { setCleared(false); setWithFolder(false); setConfirm(c); };
+  const run = async (d: Deal, work: () => Promise<string>) => {
     setBusy(d.id);
-    try { await (act === "approve" ? approveDeal(d) : rejectDeal(d)); toast.success(act === "approve" ? "Approved. It's live for investors." : "Rejected."); setOpen(null); onChanged(); }
-    catch (e) { toast.error((e as Error).message); } finally { setBusy(""); }
+    try { toast.success(await work()); setOpen(null); onChanged(); } catch (e) { toast.error((e as Error).message); } finally { setBusy(""); }
   };
+  const decide = ({ deal, act }: Confirm, docs: boolean) => run(deal, async () => {
+    if (act === "reject") { await rejectDeal(deal); return "Rejected."; }
+    const id = await approveDeal(deal);
+    if (docs) await createPackage(id).catch((e: Error) => toast.error(`The deal is posted, but its documents weren't started: ${e.message}`));
+    return "Approved. It's on the opportunities page.";
+  });
   const all = flow?.[stage] ?? [], cats = [...new Set(all.map((d) => d.category).filter(Boolean))].sort();
   const rows = compact ? all.slice(0, 25) : all.filter((d) => (!category || d.category === category) && (!q || `${d.title} ${d.summary ?? ""} ${d.tags.join(" ")}`.toLowerCase().includes(q.toLowerCase())));
+  const unjudged = stage === "approve" ? rows.filter((d) => !d.assessment) : [];
   const lookUp = async (d: Deal) => {
     setPricing(d.id);
     try { const r = await findPrice(d.id); (r.found ? toast.success : toast.info)(r.text); setOpen(null); onChanged(); }
     catch (e) { toast.error((e as Error).message); } finally { setPricing(null); }
   };
-  const Actions = ({ d, full }: { d: Deal; full?: boolean }) => (
+  const approve = (d: Deal, label: string) => <button type="button" className="cal-pill cal-pill-primary" disabled={busy === d.id} onClick={() => ask({ deal: d, act: "approve" })}>{busy === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}{label}</button>;
+  const actions = (d: Deal) => (
     <div className="flex flex-wrap items-center gap-1.5">
-      {d.kind === "live" ? <button type="button" className="cal-pill" onClick={() => setFolder({ id: d.id, title: d.title })}><FolderOpen className="h-3.5 w-3.5" />{d.folder === "ready" ? "Open folder" : d.folder ? "Folder in progress" : "Create folder"}</button> : <>
-        {!d.price && <button type="button" className="cal-pill" disabled={!!pricing} onClick={() => void lookUp(d)}>{pricing === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}{pricing === d.id ? "Finding price" : "Find price"}</button>}
-        {!d.assessment && <button type="button" className="cal-pill cal-pill-primary" disabled={busyAgent} onClick={() => { setOpen(null); onAsk(assessPrompt([d])); }}><Scale className="h-3.5 w-3.5" />Assess</button>}
-        <button type="button" className={cn("cal-pill", d.assessment?.verdict === "pursue" && "cal-pill-primary")} disabled={busy === d.id} onClick={() => setConfirm({ deal: d, act: "approve" })}>{busy === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}{d.kind === "draft" ? "Publish" : "Approve"}</button>
-        {d.kind === "draft" && full && <button type="button" className="cal-pill" onClick={() => setFolder({ id: d.id, title: d.title })}><FolderOpen className="h-3.5 w-3.5" />Folder</button>}
-        <button type="button" className="cal-pill" disabled={busy === d.id} onClick={() => setConfirm({ deal: d, act: "reject" })}><X className="h-3.5 w-3.5" />Reject</button>
-      </>}
+      {d.kind !== "live" ? approve(d, "Approve") : stage === "off" ? approve(d, "Post to site") : <button type="button" className="cal-pill" disabled={busy === d.id} onClick={() => void run(d, async () => { await takeOffSite(d); return "Taken off the site."; })}>{busy === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <EyeOff className="h-3.5 w-3.5" />}Take off site</button>}
+      {d.kind !== "live" && <button type="button" className="cal-pill" disabled={busy === d.id} onClick={() => ask({ deal: d, act: "reject" })}><X className="h-3.5 w-3.5" />Reject</button>}
+      {d.kind !== "live" && !d.assessment && <button type="button" className="cal-pill" disabled={busyAgent} onClick={() => { setOpen(null); onAsk(assessPrompt([d])); }}><Scale className="h-3.5 w-3.5" />Assess</button>}
+      {!d.price && <button type="button" className="cal-pill" disabled={!!pricing} onClick={() => void lookUp(d)}>{pricing === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}{pricing === d.id ? "Finding price" : "Find price"}</button>}
     </div>
   );
+  const target = confirm?.deal, regulated = !!target && confirm?.act === "approve" && needsClearance(target), deal = open?.deal;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className={cn("flex flex-wrap items-center gap-2", compact ? "px-3 pb-2" : "pb-4")}>
-        <div className="cal-seg" role="group" aria-label="Stage">{STAGES.map(([k, label]) => <button key={k} type="button" aria-pressed={stage === k} data-on={stage === k || undefined} className={cn(stage === k && "is-on")} onClick={() => onStage(k)}>{label} <span className="tabular-nums opacity-70">{flow?.[k].length ?? ""}</span></button>)}</div>
+        <div className="cal-seg max-w-full overflow-x-auto" role="group" aria-label="Stage">{STAGES.map(([k, label]) => <button key={k} type="button" aria-pressed={stage === k} data-on={stage === k || undefined} className={cn("whitespace-nowrap", compact && "!px-2", stage === k && "is-on")} onClick={() => { onStage(k); setCategory(""); }}>{label} <span className="tabular-nums opacity-70">{flow?.[k].length ?? ""}</span></button>)}</div>
         {!compact && <>
           <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search deals" placeholder="Search deals" className="ag-field min-w-[10rem] flex-1 sm:max-w-xs" />
           <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category" className="ag-field"><option value="">All categories</option>{cats.map((c) => <option key={c} value={c}>{categoryName(c)}</option>)}</select>
         </>}
-        {stage === "assess" && all.length > 1 && <button type="button" className="cal-pill cal-pill-primary" disabled={busyAgent} onClick={() => onAsk(assessPrompt(rows.slice(0, 3)))}><Scale className="h-3.5 w-3.5" />Assess the top {Math.min(3, rows.length)}</button>}
+        {unjudged.length > 1 && <button type="button" className="cal-pill" disabled={busyAgent} onClick={() => onAsk(assessPrompt(unjudged.slice(0, 3)))}><Scale className="h-3.5 w-3.5" />Assess the top {Math.min(3, unjudged.length)}</button>}
       </div>
       <div className={cn("min-h-0 flex-1 overflow-y-auto", compact && "px-3 pb-3")}>
         {error ? <p className="ag-card p-4 text-sm">Deals couldn't be loaded. <button type="button" className="font-medium text-[var(--glow)] underline" onClick={onChanged}>Try again</button></p>
           : !flow ? <p className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading deals</p>
           : !rows.length ? <p className="p-4 text-sm text-muted-foreground">{all.length ? "No deals match." : STAGES.find(([k]) => k === stage)![2]}</p>
-          : <ul className={cn("grid gap-2.5", !compact && "md:grid-cols-2 2xl:grid-cols-3")}>{rows.map((d) => (
-            <li key={d.id} className="ag-card flex flex-col gap-2 p-3">
-              <button type="button" onClick={() => setOpen(d)} className="text-left"><span className="line-clamp-2 text-sm font-semibold hover:text-[var(--glow)]">{d.title}</span></button>
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"><span className="font-semibold tabular-nums text-foreground">{price(d.price, d.currency)}</span>{d.price && d.estimated ? <span>(estimate)</span> : null}<span>{categoryName(d.category)}</span>{d.ref && <span className="tabular-nums">{d.ref}</span>}</p>
-              {(d.assessment || d.kind === "draft") && <p className="flex items-center gap-2 text-xs">{d.assessment && <Verdict v={d.assessment.verdict} />}{d.kind === "draft" && <span className="text-muted-foreground">Found by the agent</span>}</p>}
-              {(d.assessment?.summary || d.summary) && <p className="line-clamp-2 text-xs text-muted-foreground">{d.assessment?.summary ?? d.summary}</p>}
-              <div className="mt-auto pt-1"><Actions d={d} /></div>
+          : <ul className={cn("grid gap-x-4 gap-y-5", !compact && "sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4")}>{rows.map((d) => (
+            <li key={d.id} className="ag-folder">
+              <span className="ag-folder-tab"><FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden /><span className="truncate">{d.ref ?? categoryName(d.category)}</span></span>
+              <div className="ag-folder-body">
+                <button type="button" onClick={() => setOpen({ deal: d, tab: "deal" })} className="group block w-full text-left" aria-label={`Open folder: ${d.title}`}>
+                  <Cover d={d} className={compact ? "aspect-[2/1]" : "aspect-[16/10]"} />
+                  <span className="block space-y-1 px-3 pt-3"><span className="line-clamp-2 text-sm font-semibold group-hover:text-[var(--glow)]">{d.title}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"><span className="font-semibold tabular-nums text-foreground">{price(d.price, d.currency)}</span>{d.price && d.estimated ? <span>(estimate)</span> : null}{d.ref && <span>{categoryName(d.category)}</span>}</span></span>
+                </button>
+                <div className="flex flex-1 flex-col gap-2 px-3 pb-3 pt-2">
+                  {d.assessment && <p><Verdict v={d.assessment.verdict} /></p>}
+                  {!compact && (d.assessment?.summary || d.summary) && <p className="line-clamp-2 text-xs text-muted-foreground">{d.assessment?.summary ?? d.summary}</p>}
+                  <div className="mt-auto pt-1">{actions(d)}</div>
+                </div>
+              </div>
             </li>))}</ul>}
       </div>
 
-      <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
+      <Dialog open={!!open} onOpenChange={(o) => { if (!o) { setOpen(null); onChanged(); } }}>
         <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
-          {open && <>
-            <DialogHeader><DialogTitle className="pr-6 text-left">{open.title}</DialogTitle>
-              <DialogDescription asChild><div className="flex flex-wrap items-center gap-2 text-left text-sm"><span className="font-semibold text-foreground">{price(open.price, open.currency)}{open.price && open.estimated ? " (estimate)" : ""}</span><span>{categoryName(open.category)}</span><SellerBadge check={open.check} />{open.url && <a href={open.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary underline underline-offset-2">See the listing<ExternalLink className="h-3 w-3" /></a>}</div></DialogDescription></DialogHeader>
-            <div className="space-y-4">
-              {open.assessment && <AssessmentView a={open.assessment} />}
-              {open.summary && <p className="text-sm text-muted-foreground">{open.summary}</p>}
-              <SellerChecks check={open.check} />
-              <ScrapeItemView payload={open.payload} source={open.kind === "found" ? "opportunity-research" : "agent"} filenameStem={`deal-${open.id.slice(0, 8)}`} />
-            </div>
-            <DialogFooter className="fp-dialog-actions"><Actions d={open} full /></DialogFooter>
+          {open && deal && <>
+            <DialogHeader><DialogTitle className="pr-6 text-left">{deal.title}</DialogTitle>
+              <DialogDescription asChild><div className="flex flex-wrap items-center gap-2 text-left text-sm"><span className="font-semibold text-foreground">{price(deal.price, deal.currency)}{deal.price && deal.estimated ? " (estimate)" : ""}</span><span>{categoryName(deal.category)}</span><SellerBadge check={deal.check} />{deal.url && <a href={deal.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary underline underline-offset-2">See the listing<ExternalLink className="h-3 w-3" /></a>}</div></DialogDescription></DialogHeader>
+            <Tabs value={open.tab} onValueChange={(t) => setOpen({ deal, tab: t as "deal" | "documents" })}>
+              <TabsList><TabsTrigger value="deal">Deal</TabsTrigger><TabsTrigger value="documents">Documents</TabsTrigger></TabsList>
+              <TabsContent value="deal" className="space-y-4 pt-3">
+                {deal.image && <Cover d={deal} className="aspect-[21/9] rounded-xl" />}
+                {deal.assessment && <AssessmentView a={deal.assessment} />}
+                {deal.summary && <p className="text-sm text-muted-foreground">{deal.summary}</p>}
+                <SellerChecks check={deal.check} />
+                <ScrapeItemView payload={deal.payload} source={deal.kind === "found" ? "opportunity-research" : "agent"} filenameStem={`deal-${deal.id.slice(0, 8)}`} />
+              </TabsContent>
+              <TabsContent value="documents" className="pt-3">{deal.kind === "found" ? <p className="text-sm text-muted-foreground">The 43 documents can be made once you approve this deal. Tick the box when you approve it, or come back here afterwards.</p> : <Folder key={deal.id} id={deal.id} />}</TabsContent>
+            </Tabs>
+            <DialogFooter className="fp-dialog-actions">{actions(deal)}</DialogFooter>
           </>}
         </DialogContent>
       </Dialog>
       <AlertDialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
-        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{confirm?.act === "approve" ? "Publish this deal to investors?" : "Reject this deal?"}</AlertDialogTitle>
-          <AlertDialogDescription>{confirm?.deal.title}{confirm?.act === "approve" ? (confirm.deal.assessment?.verdict === "pursue" ? ". Investors will see it straight away and may be notified." : `. ${confirm.deal.assessment ? `The agent's verdict is ${WORD[confirm.deal.assessment.verdict].toLowerCase()}` : "The agent hasn't assessed it"}${confirm.deal.price ? "" : ". It has no confirmed price, and investors will be told so"}. Investors will see it straight away and may be notified.`) : ". It leaves the queue."}</AlertDialogDescription></AlertDialogHeader>
-          <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => { const c = confirm!; setConfirm(null); void decide(c.deal, c.act); }}>{confirm?.act === "approve" ? "Publish" : "Reject"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{confirm?.act === "approve" ? "Post this deal to the opportunities page?" : "Reject this deal?"}</AlertDialogTitle>
+          <AlertDialogDescription asChild><div className="space-y-2 text-left"><p className="font-medium text-foreground">{target?.title}</p>
+            {confirm?.act === "approve" && target ? <>
+              <p>Anyone visiting Stanford Berkswell will see it straight away.{target.assessment ? (target.assessment.verdict === "pursue" ? "" : ` The agent's verdict is ${WORD[target.assessment.verdict].toLowerCase()}.`) : " The agent hasn't assessed it."}{target.price ? "" : " It has no confirmed price, so the page will say \"Price on request\"."}</p>
+              <p>{!target.image ? (target.kind === "found" ? "It has no picture, so one is drawn with AI and labelled as an illustration." : "It has no picture.") : target.drawn ? "Its picture is an illustration and is labelled that way." : "Its picture comes from the seller's listing. Check you're allowed to use it."}</p></> : <p>It leaves the queue.</p>}</div></AlertDialogDescription></AlertDialogHeader>
+          {confirm?.act === "approve" && target && <div className="space-y-3 text-sm">
+            {!target.folder && <label className="flex items-start gap-2.5"><Checkbox checked={withFolder} onCheckedChange={(v) => setWithFolder(v === true)} className="mt-0.5" /><span>Make its 43 documents now (uses AI credits)</span></label>}
+            {regulated && <label className="flex items-start gap-2.5 rounded-lg border border-amber-500/60 bg-amber-500/10 p-3"><Checkbox checked={cleared} onCheckedChange={(v) => setCleared(v === true)} className="mt-0.5" /><span>This looks like a regulated type of investment ({categoryName(target.category)}). Advertising it to the public without approval from an FCA-authorised firm can be a criminal offence. Tick to confirm you have that approval or legal clearance.</span></label>}
+          </div>}
+          <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={regulated && !cleared} onClick={() => { const c = confirm!; setConfirm(null); void decide(c, withFolder); }}>{confirm?.act === "approve" ? "Approve and post" : "Reject"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
       </AlertDialog>
-      <DealPackageDialog deal={folder} onClose={() => { setFolder(null); onChanged(); }} />
     </div>
   );
 }
