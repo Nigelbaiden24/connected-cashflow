@@ -152,7 +152,7 @@ export default function PublicResearchHub({ initialTab = "stock", platformAccess
       </div>
 
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/80 backdrop-blur-xl">
+      <header className="fp-site-header sticky top-0 z-30 border-b border-slate-200 bg-white/80 backdrop-blur-xl">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between relative">
           <button onClick={() => navigate("/")} className="flex items-center gap-2.5">
             <img src={flowpulseLogo} alt="FlowPulse" className="h-8" />

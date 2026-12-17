@@ -1,6 +1,6 @@
 import { BrandName } from "@/components/brand/BrandName";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { OpportunityPrice, money, priceInfo } from "@/components/opportunities/OpportunityPrice";
@@ -24,9 +24,7 @@ import {
 } from "lucide-react";
 import { Layers as ExLayers, Scale as ExScale, Gauge as ExGauge, ExternalLink as ExLink } from "lucide-react";
 import { PageExplainer } from "@/components/home/PageExplainer";
-import flowpulseLogo from "@/assets/flowpulse-logo.png";
 import { ResearchAuthDialog } from "@/components/research/ResearchAuthDialog";
-import { HomepageNavLinks } from "@/components/home/HomepageNavLinks";
 
 interface OpportunityPreview {
   id: string;
@@ -122,7 +120,6 @@ const PER_GROUP = 3;
 const labelOf = (c: string) => { const t = CATEGORY_LABEL[c] ?? c.replace(/_/g, " "); return t.charAt(0).toUpperCase() + t.slice(1); };
 
 export default function PublicOpportunities() {
-  const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
   const isAuthed = !!user;
 
@@ -220,6 +217,9 @@ export default function PublicOpportunities() {
     openAuth("signup", o.title);
   };
 
+  // Signed-in members get the full version of this page.
+  if (isAuthed) return <Navigate to="/investor/opportunities" replace />;
+
   return (
     <div className="min-h-screen bg-white text-slate-900 selection:bg-indigo-400/30">
       {/* Ambient gradient backdrop */}
@@ -229,38 +229,9 @@ export default function PublicOpportunities() {
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(0,0,0,0.03)_1px,transparent_0)] [background-size:24px_24px]" />
       </div>
 
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/80 backdrop-blur-xl">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between relative">
-          <button onClick={() => navigate("/")} className="flex items-center gap-2.5">
-            <img src={flowpulseLogo} alt="FlowPulse" className="h-8" />
-            <BrandName className="font-semibold tracking-tight text-slate-900" />
-            <Badge variant="outline" className="ml-2 hidden border-slate-200 text-[10px] uppercase tracking-widest text-slate-500 sm:inline-flex">
-              Intelligence
-            </Badge>
-          </button>
-          <HomepageNavLinks />
-          <div className="flex items-center gap-2">
-            {!isAuthed && (
-              <>
-                <Button variant="ghost" className="text-slate-600 hover:text-slate-900 hover:bg-slate-100" onClick={() => openAuth("signin")}>
-                  Sign in
-                </Button>
-                <Button
-                  className="bg-gradient-to-r from-indigo-600 to-indigo-500 text-white hover:from-indigo-500 hover:to-indigo-400 font-semibold"
-                  onClick={() => openAuth("signup")}
-                >
-                  Get access <ArrowRight className="ml-1.5 h-4 w-4" />
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
-
       {/* Filters + Grid */}
-      <section className="container mx-auto px-4 pb-16 pt-6 md:pt-8">
-        <h1 className="mb-4 text-2xl font-bold tracking-tight text-slate-900 md:text-3xl">Opportunities</h1>
+      <section className="container mx-auto px-4 pb-16 pt-4 md:pt-6">
+        <h1 className="sr-only">Opportunities</h1>
 
         {/* Filter bar */}
         <div className="mb-4 rounded-2xl border border-slate-200 bg-white/90 p-3 shadow-sm backdrop-blur">

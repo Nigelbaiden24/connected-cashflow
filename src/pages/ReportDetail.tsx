@@ -180,7 +180,7 @@ export default function ReportDetail() {
       {/* Header */}
       <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
         <div className="container mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3 cursor-pointer group" onClick={() => navigate("/")}>
+          <div className="fp-site-header flex items-center gap-3 cursor-pointer group" onClick={() => navigate("/")}>
             <img src={flowpulseLogo} alt="FlowPulse" className="h-10 group-hover:scale-105 transition-transform" />
             <BrandName className="font-bold text-xl tracking-tight text-slate-900" />
           </div>

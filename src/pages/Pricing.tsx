@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Check, ArrowLeft, Shield, CreditCard, Lock, Globe, HeadphonesIcon, BarChart3, Zap } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
+import { isEmbedded } from "@/lib/embed";
 import { useToast } from "@/hooks/use-toast";
 import { ANNUAL_PRICE, MONTHLY_PRICE_MONTHLY, MONTHLY_PRICE_YEARLY_EQUIVALENT } from "@/lib/investorPlan";
 
@@ -21,7 +22,7 @@ const Pricing = () => {
     try {
       const planName = billingAnnual ? "Annual" : "Monthly";
       const { data, error } = await supabase.functions.invoke('create-checkout-session', {
-        body: { planName, platform: 'investor', billingAnnual },
+        body: { planName, platform: 'investor', billingAnnual, embedded: isEmbedded },
       });
       if (error) throw error;
       if (data?.url) window.open(data.url, '_blank');

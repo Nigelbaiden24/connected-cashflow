@@ -1644,3 +1644,6 @@ html.pwa-standalone #root {
 .pr-doc .pr-bar-fill { display: block; height: 100%; background: #6d28d9; border-radius: 999px; }
 .pr-doc .pr-bar-value { text-align: right; color: #0f172a; font-variant-numeric: tabular-nums; }
 .pr-doc section, .pr-doc h3 { page-break-inside: avoid; }
+
+/* Inside stanfordberkswell.co.uk the Stanford Berkswell header is used instead. */
+.sb-embedded .fp-site-header { display: none; }

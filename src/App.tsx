@@ -1,3 +1,5 @@
+import { EmbedBridge } from "@/components/EmbedBridge";
+import { isEmbedded } from "@/lib/embed";
 import { useState, useEffect, lazy, Suspense, memo, useCallback, useRef, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "@/components/ui/toaster";
@@ -248,7 +250,8 @@ const App = () => {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <TooltipProvider>
-          <PWAInstallPrompt />
+          <EmbedBridge />
+          {!isEmbedded && <PWAInstallPrompt />}
           <Toaster />
           <Sonner />
           <OfflineBanner />
@@ -256,7 +259,7 @@ const App = () => {
           <Suspense fallback={<PageLoader />}>
             <Routes>
               {/* Public routes */}
-              <Route path="/" element={<NativeHome authLoading={authLoading} isAuthenticated={isAuthenticated} fallback={<Index />} />} />
+              <Route path="/" element={isEmbedded ? <Navigate to="/intelligence" replace /> : <NativeHome authLoading={authLoading} isAuthenticated={isAuthenticated} fallback={<Index />} />} />
               <Route path="/install" element={<Install />} />
               <Route path="/login" element={<Login onLogin={handleLogin} />} />
               <Route path="/login-business" element={<LoginBusiness onLogin={handleLogin} />} />

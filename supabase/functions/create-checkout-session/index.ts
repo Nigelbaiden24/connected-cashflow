@@ -79,6 +79,8 @@ serve(async (req) => {
 
     if (unitAmount <= 0) throw new Error('Invalid pricing computed');
 
+    // Someone using FlowPulse inside Stanford Berkswell comes back to it there after paying.
+    const home = body.embedded === true ? 'https://stanfordberkswell.co.uk/flowpulse' : req.headers.get('origin');
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       // Apple Pay & Google Pay are surfaced automatically by Stripe via the 'card' payment method
@@ -96,8 +98,8 @@ serve(async (req) => {
           quantity: 1,
         },
       ],
-      success_url: `${req.headers.get('origin')}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${req.headers.get('origin')}/pricing`,
+      success_url: `${home}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${home}/pricing`,
       metadata: {
         plan_name: planName,
         platform,

@@ -1,5 +1,5 @@
 import { BrandName } from "@/components/brand/BrandName";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +27,16 @@ const LoginInvestor = ({ onLogin }: LoginInvestorProps) => {
   const [showMfaEnrollment, setShowMfaEnrollment] = useState(false);
   const [pendingEmail, setPendingEmail] = useState("");
   const { toast } = useToast();
+
+  // Someone already fully signed in goes straight to their dashboard.
+  useEffect(() => {
+    (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+      const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (data?.currentLevel === "aal2") navigate("/investor/dashboard", { replace: true });
+    })();
+  }, [navigate]);
 
   // Enquiry form state
   const [enquiryName, setEnquiryName] = useState("");

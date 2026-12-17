@@ -22,7 +22,7 @@ import { OpportunityPrice, SourceLink, priceInfo } from "@/components/opportunit
 import { 
   Building2, Briefcase, Gem, Search, Star, TrendingUp, MapPin, Clock, Eye,
   LayoutGrid, List, Globe, Users, Award, Package,
-  Landmark, ChevronRight, Presentation, ArrowLeft, Banknote, HandCoins,
+  Landmark, ChevronRight, Presentation, Banknote, HandCoins,
   Zap, Factory, Shield, Music, Leaf, Repeat, Layers, PieChart,
   Palette, Wine, Plane, Trophy, Film, HeartHandshake, Map, KeyRound, Hotel
 } from "lucide-react";
@@ -364,19 +364,8 @@ export default function OpportunityIntelligence() {
   return (
     <StarryBackground className="min-h-screen w-full">
       <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" onClick={() => navigate(-1)} className="shrink-0">
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <div className="space-y-1">
-              <h1 className="text-3xl font-bold tracking-tight">Live Deal Alerts</h1>
-              <p className="text-muted-foreground">Real-time investment opportunities across multiple asset classes</p>
-            </div>
-          </div>
-        </div>
-
-          <>
+        <h1 className="sr-only">Opportunities</h1>
+          <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <div className="relative w-full lg:w-auto lg:flex-1">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -561,7 +550,7 @@ export default function OpportunityIntelligence() {
                 )}
               </TabsContent>
             </Tabs>
-          </>
+          </div>
       </div>
 
       {/* Stocks/Crypto Morningstar-Style Analysis Panel */}
