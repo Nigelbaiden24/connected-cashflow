@@ -137,6 +137,8 @@ export function diveText(pages: Page[], max = 70_000): string {
 /** True when a price's main figure really is on that site's pages. Stops an invented price getting through. */
 export function priceOnPage(price: string, url: string, pages: Page[]): boolean {
   const nums = [...price.matchAll(/\d[\d,. ]*\d|\d/g)].map((m) => m[0].replace(/[, ]/g, "").replace(/\.0+$/, "")); if (!nums.length) return true;
-  const site = siteOf(url), text = pages.filter((p) => p.site === site).map((p) => p.text).join(" ").replace(/(\d)[, ](?=\d{3})/g, "$1");
+  // If the listing itself was opened, the price must be there. Otherwise it may be on a catalogue page of the same site.
+  const site = siteOf(url), bare = (u: string) => u.split("#")[0]!.replace(/\/$/, ""), own = pages.filter((p) => p.full && bare(p.url) === bare(url));
+  const text = (own.length ? own : pages.filter((p) => p.site === site)).map((p) => p.text).join(" ").replace(/(\d)[, ](?=\d{3})/g, "$1");
   return nums.every((n) => new RegExp(`(^|[^\\d.])${n.replace(/\./g, "\\.")}(?!\\d)`).test(text));
 }

@@ -484,7 +484,7 @@ Deno.serve(async (req) => {
             result = { status: "awaiting_admin_confirmation", proposal_id: id, note: "Not executed yet. The admin sees a Confirm card." };
           } else {
             activity.push(name); steps_done.push(stepLabel(name, args)); await save({ progress: steps_done.slice(-40) });
-            if (EXPERT_NAMES.has(name) || ["assess_deal", "find_platforms"].includes(name)) researched = true;
+            if (EXPERT_NAMES.has(name) || ["assess_deal", "find_platforms", "find_price"].includes(name)) researched = true;
             try { result = DESK_NAMES.has(name) ? await desk.run(name, args) : EXPERT_NAMES.has(name) ? await session.run(name, args) : await runRead(sb, name, args); } catch (e) { result = { error: (e as Error).message }; }
             if (result?.error) steps_done[steps_done.length - 1] += ": not available";
             if (result?.started) folders.push(result);

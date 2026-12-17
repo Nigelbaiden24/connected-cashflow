@@ -54,14 +54,15 @@ const KIND: Record<string, string> = { minimum_investment: "Minimum investment",
 export function priceOf(deal: Deal): Price {
   const d = deal.product_details ?? {}, currency = deal.price_currency || "GBP";
   const amount = Number(deal.price) > 0 ? Number(deal.price) : null;
-  if (!amount) return { label: "Price", text: "Not stated", amount: null, currency, basis: "No price is recorded for this deal.", kind: "none" };
+  if (!amount) return { label: "Price", text: "Not stated", amount: null, currency, basis: "No price could be confirmed for this deal. Ask the seller.", kind: "none" };
   const basis = d.price_basis ?? d.price_estimate_basis, what = KIND[d.price_kind] ?? "Asking price";
   if (d.price_is_estimated !== true && (basis === "source_stated" || basis === "source_extracted"))
     return { label: what, text: money(amount, currency), amount, currency, basis: `Stated on the source page${d.price_original ? ` as ${clean(d.price_original)}` : ""}.`, kind: "stated" };
+  if (basis === "admin_entered") return { label: "Price", text: money(amount, currency), amount, currency, basis: "Entered by our team. Confirm it with the seller.", kind: "recorded" };
   if (basis || d.price_is_estimated === true) {
     const lo = Number(d.price_low), hi = Number(d.price_high), range = lo > 0 && hi > lo ? ` (range ${money(lo, currency)} to ${money(hi, currency)})` : "";
     return { label: "Estimated price", text: money(amount, currency), amount, currency, kind: "estimate",
-      basis: `Our estimate${range}, not a price quoted by the seller.${basis === "category_benchmark" ? " It is a general benchmark for the category, so it says little about this item." : ""}` };
+      basis: `Our estimate${range}, not a price quoted by the seller.${d.price_rationale ? ` ${clean(d.price_rationale)}` : ""}` };
   }
   return { label: "Recorded price", text: money(amount, currency), amount, currency, basis: "Recorded when the deal was sourced. Confirm it with the seller.", kind: "recorded" };
 }

@@ -1,9 +1,9 @@
-// Re-prices live Opportunity Intelligence deals whose price did not come from
-// their source (flat category benchmarks or missing prices). Admin only.
-// Body: { category?: string, limit?: number (≤ 60), dry_run?: boolean }
+// Researches real prices for deals that have none, or whose price is more than 30 days old. Admin only, and only when asked.
+// Body: { ids?: string[] (deals in the queue or in FlowPulse), category?: string, limit?: number (4 at most) }
+// Each deal is looked up on its own page first, then against comparable sales (see _shared/opportunityPricing.ts).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { requireAdmin } from "../_shared/guard.ts";
-import { loadComparables, priceOpportunities, pricingFields } from "../_shared/opportunityPricing.ts";
+import { PricingPaused, priceSavedDeal } from "../_shared/opportunityPricing.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -11,73 +11,41 @@ const corsHeaders = {
 };
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-
-const isSourcePriced = (d: any) => {
-  const basis = d?.price_basis ?? d?.price_estimate_basis;
-  return basis === "source_stated" || basis === "source_extracted";
-};
+const uuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   const denied = await requireAdmin(req, corsHeaders);
   if (denied) return denied;
-
   try {
     const body = await req.json().catch(() => ({}));
-    const limit = Math.min(Math.max(Number(body.limit) || 30, 1), 60);
-    const dryRun = body.dry_run === true;
+    const limit = Math.min(Math.max(Number(body.limit) || 4, 1), 4);
     const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-    let q = sb.from("opportunity_products")
-      .select("id,title,category,sub_category,location,price,short_description,full_description,product_details,valuation,minimum_investment")
-      .in("status", ["active", "draft"]).order("created_at", { ascending: false }).limit(800);
-    if (typeof body.category === "string" && body.category) q = q.eq("category", body.category);
-    const { data, error } = await q;
-    if (error) throw error;
-
-    // Not source-priced, and not already re-priced in the last 7 days.
-    const weekAgo = Date.now() - 7 * 86_400_000;
-    const todo = (data ?? []).filter((r: any) => {
-      const d = r.product_details ?? {};
-      if (isSourcePriced(d)) return false;
-      if (d.priced_at && new Date(d.priced_at).getTime() > weekAgo && d.price_basis !== "category_benchmark") return false;
-      return true;
-    });
-    const remainingBefore = todo.length;
-    const batch = todo.slice(0, limit);
-
-    const byCat = new Map<string, any[]>();
-    batch.forEach((r: any) => byCat.set(r.category, [...(byCat.get(r.category) ?? []), r]));
-
-    const results: any[] = [];
-    for (const [cat, rows] of byCat) {
-      const comps = await loadComparables(sb, cat);
-      const priced = await priceOpportunities("opportunity-reprice", rows.map((r: any) => {
-        const d = r.product_details ?? {};
-        return {
-          title: r.title, description: r.full_description ?? r.short_description, category: cat,
-          sub_category: r.sub_category, location: r.location, source_url: d.source_url ?? null,
-          source_price_text: [d.price_original, d.estimated_value, d.asking_price, d.minimum_investment, r.valuation, r.minimum_investment]
-            .filter((v: unknown) => v !== undefined && v !== null && v !== "").join(" | ") || null,
-          key_metrics: d.key_metrics ?? null,
-        };
-      }), comps);
-
-      for (let i = 0; i < rows.length; i++) {
-        const r = rows[i], p = priced[i];
-        results.push({ id: r.id, title: r.title, category: cat, old_price: r.price, new_price: p.price, basis: p.basis, confidence: p.confidence });
-        if (dryRun) continue;
-        const { error: upErr } = await sb.from("opportunity_products").update({
-          price: p.price, price_currency: "GBP",
-          product_details: { ...(r.product_details ?? {}), ...pricingFields(p) },
-          updated_at: new Date().toISOString(),
-        }).eq("id", r.id);
-        if (upErr) results[results.length - 1].error = upErr.message;
-      }
+    let ids: string[], due = 0;
+    if (Array.isArray(body.ids)) ids = [...new Set((body.ids as unknown[]).filter(uuid))].slice(0, 4);
+    else {
+      let q = sb.from("opportunity_products").select("id,price,basis:product_details->>price_basis,checked:product_details->>price_checked_at").in("status", ["active", "draft"]).order("created_at", { ascending: false }).limit(1000);
+      if (typeof body.category === "string" && body.category) q = q.eq("category", body.category);
+      const { data, error } = await q;
+      if (error) throw error;
+      const old = Date.now() - 30 * 86_400_000;
+      const todo = (data ?? []).filter((r: any) => r.basis !== "admin_entered" && !(r.price && !r.basis) && !(r.checked && Date.parse(r.checked) > old));
+      due = todo.length;
+      ids = todo.slice(0, limit).map((r: any) => r.id);
     }
 
-    const summary = results.reduce((a: Record<string, number>, r) => ({ ...a, [r.basis]: (a[r.basis] ?? 0) + 1 }), {});
-    return json({ ok: true, dry_run: dryRun, processed: results.length, remaining: Math.max(0, remainingBefore - results.length), by_basis: summary, results });
+    let paused: string | null = null;
+    const results = (await Promise.all(ids.map(async (id) => {
+      try { return await priceSavedDeal(sb, "opportunity-reprice", id); }
+      catch (e) { if (e instanceof PricingPaused) { paused = e.message; return null; } console.error("[reprice]", id, e); return { id, error: "The research didn't finish." }; }
+    }))).filter((r) => r !== null);
+    const done = results.filter((r) => "result" in r);
+    return json({
+      ok: true, paused, processed: done.length, failed: results.length - done.length, remaining: Math.max(0, due - done.length),
+      priced: done.filter((r: any) => r.result.price !== null || r.kept).length,
+      results: results.map((r: any) => "error" in r ? r : { id: r.id, title: r.title, price: r.result.price, currency: r.result.currency, basis: r.result.basis, why: r.result.rationale, listing: r.result.listing, kept: r.kept ?? false }),
+    });
   } catch (e) {
     console.error("opportunity-reprice error:", e);
     return json({ error: (e as Error).message }, 500);

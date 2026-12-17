@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
+import { findPrice } from "@/lib/agentDesk";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -261,51 +262,6 @@ const PROMOTE_CATEGORY_MAP: Record<string, string> = {
   pensions_tax_wrappers: "funds",
 };
 
-// FX rates (approximate static — converts to GBP for display & DB price)
-const FX_TO_GBP: Record<string, number> = {
-  GBP: 1, USD: 0.79, EUR: 0.85, CHF: 0.88, CAD: 0.58, AUD: 0.52, JPY: 0.0052, HKD: 0.10, SGD: 0.59,
-};
-function detectCurrency(s: string): string {
-  if (!s) return "GBP";
-  if (/£|gbp/i.test(s)) return "GBP";
-  if (/€|eur/i.test(s)) return "EUR";
-  if (/\$|usd/i.test(s)) return "USD";
-  if (/chf/i.test(s)) return "CHF";
-  if (/¥|jpy/i.test(s)) return "JPY";
-  return "GBP";
-}
-function parseAmount(s: string): number | null {
-  if (!s) return null;
-  const lower = s.toLowerCase();
-  let mult = 1;
-  if (/\bbn\b|billion/.test(lower)) mult = 1_000_000_000;
-  else if (/\bm\b|million/.test(lower)) mult = 1_000_000;
-  else if (/\bk\b|thousand/.test(lower)) mult = 1_000;
-  const num = lower.replace(/[^0-9.]/g, "");
-  if (!num) return null;
-  const n = parseFloat(num);
-  return isNaN(n) ? null : n * mult;
-}
-function formatGBP(amount: number): string {
-  if (amount >= 1_000_000_000) return `£${(amount / 1_000_000_000).toFixed(2)}bn`;
-  if (amount >= 1_000_000) return `£${(amount / 1_000_000).toFixed(2)}m`;
-  if (amount >= 1_000) return `£${(amount / 1_000).toFixed(1)}k`;
-  return `£${Math.round(amount).toLocaleString()}`;
-}
-function toGBPDisplay(value: string): string {
-  if (!value) return "";
-  const cur = detectCurrency(value);
-  const amt = parseAmount(value);
-  if (amt === null) return value;
-  const rate = FX_TO_GBP[cur] ?? 1;
-  return formatGBP(amt * rate);
-}
-function toGBPNumber(value: string): number | null {
-  const cur = detectCurrency(value);
-  const amt = parseAmount(value);
-  if (amt === null) return null;
-  return amt * (FX_TO_GBP[cur] ?? 1);
-}
 function mapAnalystRating(r: string): string {
   const v = (r || "").toLowerCase();
   if (/strong buy|gold/.test(v)) return "Gold";
@@ -547,7 +503,6 @@ ${opp.key_metrics ? `Metrics: ${JSON.stringify(opp.key_metrics)}` : ""}`;
     try {
       const cat = PROMOTE_CATEGORY_MAP[category] || "businesses";
       const sub = subCategory || categoryConfig[category]?.label || "General";
-      const priceGBP = opp.estimated_value ? toGBPNumber(opp.estimated_value) : null;
 
       // Prefer the scraped image; fall back to the source page's own metadata image
       // captured during scraping, then to a category-appropriate hero so we never
@@ -570,14 +525,14 @@ ${opp.key_metrics ? `Metrics: ${JSON.stringify(opp.key_metrics)}` : ""}`;
       const finalImage = opp.image_url || sourceImage || categoryFallback;
 
       const { data: { session } } = await supabase.auth.getSession();
-      const { error } = await supabase.from("opportunity_products").insert({
+      const { data: saved, error } = await supabase.from("opportunity_products").insert({
         title: opp.name,
         short_description: (opp.description || "").slice(0, 500),
         full_description: opp.description,
         category: cat,
         sub_category: sub,
-        price: priceGBP,
-        price_currency: "GBP",
+        // The price is researched straight after saving, so an unchecked figure is never published.
+        price: null,
         location: opp.location || null,
         country: opp.location || null,
         thumbnail_url: finalImage,
@@ -600,10 +555,12 @@ ${opp.key_metrics ? `Metrics: ${JSON.stringify(opp.key_metrics)}` : ""}`;
         },
         status: "active",
         uploaded_by: session?.user?.id ?? null,
-      });
+      }).select("id").single();
       if (error) throw error;
       setPromotedIds(prev => new Set(prev).add(id));
-      toast.success(`✓ Promoted "${opp.name}" to platform Opportunities`);
+      toast.success(`"${opp.name}" is live. Checking its price now.`);
+      const price = await findPrice(saved.id).catch((e: Error) => ({ found: false, text: e.message }));
+      (price.found ? toast.success : toast.info)(`${opp.name}: ${price.text}`);
     } catch (err: any) {
       console.error("Promote failed:", err);
       toast.error(err.message || "Failed to promote");
@@ -1164,7 +1121,7 @@ ${opp.key_metrics ? `Metrics: ${JSON.stringify(opp.key_metrics)}` : ""}`;
                   <div className="grid grid-cols-2 gap-2 text-sm">
                     {opp.estimated_value && (
                       <div className="flex items-center gap-1.5 text-slate-700">
-                        <span className="truncate font-semibold">{toGBPDisplay(opp.estimated_value)}</span>
+                        <span className="truncate font-semibold">{opp.estimated_value}</span>
                       </div>
                     )}
                     {opp.location && (

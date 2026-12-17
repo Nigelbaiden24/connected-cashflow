@@ -76,7 +76,7 @@ export function DashboardDealWidgets({ basePath }: DashboardDealWidgetsProps) {
   ];
   const priceBarData = priceRanges.map((r, i) => ({
     range: r.range,
-    count: opportunities.filter(o => o.price >= r.min && o.price < r.max).length,
+    count: opportunities.filter(o => o.price > 0 && o.price >= r.min && o.price < r.max).length,
     fill: CHART_COLORS[i]
   }));
 

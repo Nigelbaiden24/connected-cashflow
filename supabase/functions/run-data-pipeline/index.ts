@@ -3,7 +3,7 @@
 // Runs once per invocation; pg_cron triggers it every 30 min. Picks any source whose next_run_at <= now().
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { meteredFetch } from "../_shared/metered.ts";
-import { type PriceResult, loadComparables, priceOpportunities, pricingFields } from "../_shared/opportunityPricing.ts";
+import { PricingPaused, priceSavedDeal, pricingFields, statedPrices } from "../_shared/opportunityPricing.ts";
 import { identify } from "../_shared/guard.ts";
 
 const corsHeaders = {
@@ -495,31 +495,18 @@ async function runOneSource(supabase: any, schedule: any): Promise<any> {
   }
   enriched = enrichedList.length;
 
-  // Pass 3: price. Stated source prices first, then valuation against
-  // comparable source-priced deals in the same category (see opportunityPricing).
+  // Pass 3: price. Only prices the scraper confirmed on the pages it read; the best of the rest are researched in Pass 5.
   const categoryOf = (it: typeof items[number]) => {
     const catKey = (it.raw?.category ?? it.raw?.categoryKey ?? "").toString();
     return OPPORTUNITY_RESEARCH_CATEGORIES.includes(catKey)
       ? catKey
       : OPPORTUNITY_RESEARCH_CATEGORIES.find((c) => catKey.includes(c)) ?? "alternatives";
   };
-  const prices: PriceResult[] = new Array(fresh.length);
-  const byCat = new Map<string, number[]>();
-  fresh.forEach((f, n) => { const c = categoryOf(f.it); byCat.set(c, [...(byCat.get(c) ?? []), n]); });
-  await Promise.all([...byCat.entries()].map(async ([cat, idxs]) => {
-    const comps = await loadComparables(supabase, cat);
-    const priced = await priceOpportunities("run-data-pipeline", idxs.map((n) => {
-      const r = fresh[n].it.raw ?? {};
-      return {
-        title: fresh[n].it.title, description: r.description ?? fresh[n].it.summary ?? null, category: cat,
-        sub_category: r.sub_category ?? null, location: r.location ?? null, source_url: fresh[n].it.url ?? null,
-        source_price_text: [r.estimated_value, r.price, r.asking_price, r.minimum_investment, r.valuation]
-          .filter((v) => v !== undefined && v !== null && v !== "").join(" | ") || null,
-        key_metrics: r.key_metrics ?? null,
-      };
-    }), comps);
-    idxs.forEach((n, k) => { prices[n] = priced[k]; });
+  const prices = await statedPrices(fresh.map(({ it }) => {
+    const r = it.raw ?? {};
+    return { title: it.title, category: categoryOf(it), source_price_text: r.source_check && typeof r.estimated_value === "string" ? r.estimated_value : null };
   }));
+  const unpriced: { id: string; score: number }[] = [];
 
   // Pass 4: stage.
   for (let n = 0; n < fresh.length; n++) {
@@ -535,7 +522,7 @@ async function runOneSource(supabase: any, schedule: any): Promise<any> {
         category_key: categoryOf(it),
       };
 
-      const { error } = await supabase.from("pipeline_pending_items").insert({
+      const { data: saved, error } = await supabase.from("pipeline_pending_items").insert({
         run_id: runId,
         source,
         target_table: def.targetTable,
@@ -549,9 +536,9 @@ async function runOneSource(supabase: any, schedule: any): Promise<any> {
         enriched_payload: enrichedPayload as never,
         ai_tags: ai.tags,
         ai_score: ai.score,
-      });
+      }).select("id").single();
       if (error) errors.push({ item: it.title, error: error.message });
-      else staged++;
+      else { staged++; if (prices[n].price === null && def.targetTable === "opportunity_products") unpriced.push({ id: saved.id, score: Number(ai.score) || 0 }); }
     } catch (e: any) {
       errors.push({ item: it.title, error: String(e.message ?? e) });
     }
@@ -576,6 +563,13 @@ async function runOneSource(supabase: any, schedule: any): Promise<any> {
   if (status === "failed") {
     await notifyAdmins(supabase, source, `Pipeline run failed. Errors: ${JSON.stringify(errors).slice(0, 200)}`);
   }
+
+  // Pass 5: research prices for the most promising finds that state none. The finds are already saved, so running out of
+  // time or budget here loses nothing: "Find price" and the agent do the rest on request.
+  const best = unpriced.sort((a, b) => b.score - a.score).slice(0, 9), stop = startedAt.getTime() + 240_000;
+  try {
+    for (let i = 0; i < best.length && Date.now() < stop; i += 3) await Promise.all(best.slice(i, i + 3).map(({ id }) => priceSavedDeal(supabase, "run-data-pipeline", id)));
+  } catch (e) { console.warn("[pricing]", e instanceof PricingPaused ? e.message : e); }
   return { source, status, fetched, isNew, enriched, staged, errors };
 }
 

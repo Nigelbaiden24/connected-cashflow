@@ -95,7 +95,7 @@ export interface Deal {
 export interface DealFlow { assess: Deal[]; decide: Deal[]; live: Deal[] }
 
 const product = (d: any, kind: "draft" | "live", folder?: any): Deal => ({
-  id: d.id, kind, title: d.title, category: d.category, price: Number(d.price) || null, currency: d.price_currency ?? "GBP", estimated: !!d.product_details?.price_basis && !["source_stated", "source_extracted"].includes(d.product_details.price_basis),
+  id: d.id, kind, title: d.title, category: d.category, price: Number(d.price) || null, currency: d.price_currency ?? "GBP", estimated: d.product_details?.price_basis === "verified_comparables",
   url: d.product_details?.source_url ?? null, summary: d.short_description, check: d.product_details?.source_check, assessment: d.product_details?.assessment ?? null, score: 0, at: d.created_at, payload: d.product_details ?? {}, tags: [], ref: folder?.ref, folder: folder?.status,
 });
 export async function loadDeals(): Promise<DealFlow> {
@@ -115,6 +115,16 @@ export async function loadDeals(): Promise<DealFlow> {
     decide: [...(drafts.data ?? []).map((d: any) => product(d, "draft", folder.get(d.id))), ...scraped.filter((d) => d.assessment)].sort((a, b) => (a.assessment ? rank[a.assessment.verdict as VerdictWord] : 1) - (b.assessment ? rank[b.assessment.verdict as VerdictWord] : 1)),
     live: (live.data ?? []).map((d: any) => product(d, "live", folder.get(d.id))),
   };
+}
+/** Researches one deal's price and saves it with its evidence. Says what was found, or why there is no price. */
+export async function findPrice(id: string): Promise<{ found: boolean; text: string }> {
+  const { data, error } = await supabase.functions.invoke("opportunity-reprice", { body: { ids: [id] } });
+  const r = data as any;
+  if (error || r?.error) throw new Error(r?.error ?? "The pricing service didn't answer.");
+  if (r.paused) throw new Error(r.paused);
+  const one = r.results?.[0];
+  if (!one || one.error) throw new Error(one?.error ?? "The price couldn't be researched.");
+  return { found: one.price !== null, text: one.price !== null ? `${price(one.price, one.currency)}. ${one.why}` : one.why };
 }
 /** Publishes a scraped deal. Its picture is made first; a failed picture doesn't stop it. */
 async function approveFound(id: string): Promise<void> {
@@ -163,4 +173,4 @@ export async function startRun(source?: string): Promise<number> {
   const { data, error } = await supabase.functions.invoke("run-data-pipeline", { body: source ? { source, triggered_by: "manual" } : { triggered_by: "manual", force_all: true } });
   if (error) throw error; if (data?.ok === false) throw new Error(data.error ?? "The scraper refused the request."); return Number(data?.queued ?? 0);
 }
-export const price = (n: number | null | undefined, currency = "GBP") => { if (!n) return "No price stated"; try { return new Intl.NumberFormat("en-GB", { style: "currency", currency, maximumFractionDigits: 0 }).format(n); } catch { return `${currency} ${Math.round(n).toLocaleString("en-GB")}`; } };
+export const price = (n: number | null | undefined, currency = "GBP") => { if (!n) return "Price not confirmed"; try { return new Intl.NumberFormat("en-GB", { style: "currency", currency, maximumFractionDigits: n < 100 && n % 1 ? 2 : 0 }).format(n); } catch { return `${currency} ${Math.round(n).toLocaleString("en-GB")}`; } };

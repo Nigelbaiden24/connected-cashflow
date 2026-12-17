@@ -6,6 +6,7 @@ import { clean, HYPE, money, NOTICE, numbersIn, publicHttps, type Block, type De
 import { pct, priceRange, type Basis, type Comp } from "./dealPackage/finance.ts";
 import { toPdf } from "./dealPackage/pdf.ts";
 import { toDocx } from "./dealPackage/word.ts";
+import { PricingPaused, priceSavedDeal } from "./opportunityPricing.ts";
 import type { ExpertSession } from "./investmentExpert.ts";
 
 /** The categories the scraper can search. */
@@ -28,6 +29,7 @@ export const DESK_TOOLS = [
     deal_id: str, verdict: { type: "string", enum: ["pursue", "hold", "reject"] }, summary: { type: "string", description: "Two sentences at most" }, reasons: list(5), missing: { ...list(6), description: "What must be confirmed before buying" }, red_flags: list(5),
     comparables: { type: "array", maxItems: 12, items: { type: "object", required: ["item", "price", "basis", "url"], properties: { item: str, price: { type: "number", minimum: 0 }, currency: str, date: { type: "string", description: "YYYY, YYYY-MM or YYYY-MM-DD" }, basis: { type: "string", enum: ["sold", "hammer", "dealer", "asking"] }, url: str } } },
   }, ["deal_id", "verdict", "summary", "reasons", "comparables"]),
+  fn("find_price", "Research the real price of a deal in the queue or in FlowPulse that has none, and save it with its evidence. Reads the item's own page, then confirms comparable sales on other sites. Saves no price if the evidence isn't there. Uses credits: up to about 8 page reads and 2 AI calls. Four deals at most per request.", { deal_id: str }, ["deal_id"]),
   fn("find_platforms", "Find auctions, marketplaces, dealers, brokers, price databases and new platforms for a subject, and say which ones the scraper already uses. Results are unchecked leads.", { subject: str, kinds: { type: "array", minItems: 1, maxItems: 3, items: { type: "string", enum: Object.keys(VENUES) } }, region: str }, ["subject", "kinds"]),
   fn("write_document", "Write a sourced document, saved as PDF and Word. Use it when the administrator asks for a report, memo or briefing that isn't a deal folder. Cite only pages opened in this conversation.", {
     kind: { type: "string", enum: Object.keys(DOC_KINDS) }, title: str, subtitle: str, sources: { ...list(20), description: "Addresses of the pages used" },
@@ -42,13 +44,14 @@ The scraper is your bulk search. It finds listings across many platforms; you de
 - "Find", "scan" or "source" across a whole category: look at deal_flow first, because suitable finds may already be waiting. If they're too few or old, use run_scan. Say it takes a few minutes and that finds appear under Deals. Don't wait for it or guess at its results.
 - One specific item, a narrow brief or a deal needed now: search it yourself with web_research, then save_deal.
 - "Assess", "judge" or "which are best": for each deal, read its listing, find real sales, then call assess_deal. Three deals at most per request, best prospects first. Pursue means the evidence supports buying at this price. Hold means something important is missing. Reject means overpriced, unproven or unsafe.
+- No deal is priced by guesswork. If one has no stated price, use find_price before assess_deal. If find_price finds no price, say why and give a hold or reject verdict. Never quote a typical or average figure as a price.
 - Verdicts don't publish anything. After pursue, propose approve_pending_item. After reject, propose reject_pending_item. Build the folder once a deal is approved, or straight away for a deal you saved yourself.
 - Good sources you discover make the scraper better. Use find_platforms, check the promising ones, then propose set_sourcing_site as trusted with the categories to search.`;
 
 const LABEL: Record<string, (a: any) => string> = {
   web_research: (a) => `Searched: ${(a?.queries ?? []).slice(0, 3).map((q: unknown) => String(q).slice(0, 70)).join("; ")}`, read_web_page: (a) => `Read ${siteOf(String(a?.url ?? "")) ?? "a page"}`,
   price_check: () => "Compared sale prices", project_returns: () => "Worked out costs and returns", save_deal: (a) => `Saved ${String(a?.title ?? "a deal").slice(0, 80)}`, create_deal_folder: () => "Started a deal folder",
-  deal_flow: () => "Looked through the deal queue", run_scan: (a) => `Started a scan: ${(a?.categories ?? []).join(", ").replace(/_/g, " ")}`, assess_deal: () => "Recorded a verdict", find_platforms: (a) => `Looked for platforms: ${String(a?.subject ?? "").slice(0, 60)}`,
+  deal_flow: () => "Looked through the deal queue", run_scan: (a) => `Started a scan: ${(a?.categories ?? []).join(", ").replace(/_/g, " ")}`, assess_deal: () => "Recorded a verdict", find_price: () => "Researched a price", find_platforms: (a) => `Looked for platforms: ${String(a?.subject ?? "").slice(0, 60)}`,
   write_document: (a) => `Wrote ${String(a?.title ?? "a document").slice(0, 80)}`, platform_status: () => "Checked platform status", ai_usage: () => "Checked AI usage", query_table: (a) => `Looked up ${String(a?.table ?? "records").replace(/_/g, " ")}`,
   count_rows: (a) => `Counted ${String(a?.table ?? "records").replace(/_/g, " ")}`, find_users: () => "Searched users",
 };
@@ -71,7 +74,7 @@ export function verdictLimits(x: { price: number; estimated: boolean; comps: Com
 }
 
 export class Desk {
-  private scanned = false; private verdicts = 0; private documents = 0;
+  private scanned = false; private verdicts = 0; private documents = 0; private priced = 0;
   constructor(private sb: any, private auth: string, private userId: string, private session: ExpertSession, private conversation: string | null) {}
 
   async run(name: string, a: any): Promise<any> {
@@ -79,6 +82,7 @@ export class Desk {
       case "deal_flow": return await this.flow(a);
       case "run_scan": return await this.scan(a);
       case "assess_deal": return await this.assess(a);
+      case "find_price": return await this.price(a);
       case "find_platforms": return await this.platforms(a);
       case "write_document": return await this.document(a);
     }
@@ -99,7 +103,7 @@ export class Desk {
     if (error) return { error: error.message };
     const rows = ((data ?? []) as any[]).filter((d) => (a?.stage === "assessed") === !!d.assessment && (!a?.category || d.enriched_payload?.category_key === a.category)).sort((x, y) => Number(y.ai_score ?? 0) - Number(x.ai_score ?? 0));
     for (const d of rows.slice(0, n)) this.session.meet(String(d.source_url ?? ""));
-    return { waiting: rows.length, deals: rows.slice(0, n).map((d) => { const e = d.enriched_payload ?? {}; return { deal_id: d.id, title: d.title, category: e.category_key, price: e.price ? `${money(Number(e.price), e.currency ?? "GBP")}${e.price_is_estimated ? " (estimate, not stated)" : ""}` : "not stated", listing: d.source_url, website: e.source_check?.status ?? "unknown", found: String(d.created_at).slice(0, 10), summary: String(d.summary ?? "").slice(0, 160), ...(d.assessment ? { verdict: d.assessment.verdict, why: d.assessment.summary } : {}) }; }) };
+    return { waiting: rows.length, deals: rows.slice(0, n).map((d) => { const e = d.enriched_payload ?? {}; return { deal_id: d.id, title: d.title, category: e.category_key, price: e.price ? `${money(Number(e.price), e.currency ?? "GBP")}${e.price_is_estimated ? " (estimate, not stated)" : ""}` : "none confirmed yet, use find_price", listing: d.source_url, website: e.source_check?.status ?? "unknown", found: String(d.created_at).slice(0, 10), summary: String(d.summary ?? "").slice(0, 160), ...(d.assessment ? { verdict: d.assessment.verdict, why: d.assessment.summary } : {}) }; }) };
   }
 
   private async scan(a: any) {
@@ -117,6 +121,19 @@ export class Desk {
     return { scan: { categories, since }, note: "Running in the background for a few minutes. Finds go to the queue unassessed. You can't see them in this reply." };
   }
 
+  private async price(a: any) {
+    if (!uuid(a?.deal_id)) return { error: "Give a deal_id from deal_flow." };
+    if (this.priced >= 4) return { error: "Four prices have been researched for this request. Ask the administrator before doing more." };
+    this.priced++;
+    try {
+      const r = await priceSavedDeal(this.sb, "admin-agent", a.deal_id);
+      if ("error" in r) return r;
+      const p = r.result; for (const e of p.evidence) this.session.meet(e.url);
+      return { deal_id: r.id, title: r.title, price: p.price === null ? null : money(p.price, p.currency), ...(p.low && p.high && p.high > p.low ? { range: `${money(p.low, p.currency)} to ${money(p.high, p.currency)}` } : {}), basis: p.basis, why: p.rationale, listing: p.listing, as_written: p.original, ...(r.kept ? { note: "The price already proven was kept." } : {}),
+        evidence: p.evidence.map((e) => ({ item: e.item, price: money(e.price, e.currency), kind: e.basis, date: e.date || "not given", url: e.url })) };
+    } catch (e) { if (e instanceof PricingPaused) return { error: `${e.message} No price was saved.` }; throw e; }
+  }
+
   private async assess(a: any) {
     if (!uuid(a?.deal_id) || !["pursue", "hold", "reject"].includes(a?.verdict)) return { error: "Give a deal_id from deal_flow and a verdict." };
     if (this.verdicts >= 5) return { error: "Five verdicts have been recorded for this request. Ask the administrator before doing more." };
@@ -125,7 +142,7 @@ export class Desk {
     if (!item && !deal) return { error: "That deal isn't in the queue." };
     if (item && item.status !== "pending") return { error: `That deal has already been ${item.status}.` };
     const e = item ? item.enriched_payload ?? {} : deal.product_details ?? {}, price = Number(item ? e.price : deal.price) || 0, currency = String((item ? e.currency : deal.price_currency) ?? "GBP"), listing = item ? item.source_url : e.source_url;
-    const estimated = item ? e.price_is_estimated === true : e.price_basis !== undefined && !["source_stated", "source_extracted"].includes(e.price_basis);
+    const estimated = item ? e.price_is_estimated === true : e.price_basis !== undefined && !["source_stated", "admin_entered"].includes(e.price_basis);
     // A comparable counts only if its page was opened here and carries that exact price. The item's own listing never does.
     const given = (a.comparables ?? []) as any[], seen = new Set<string>();
     const comps = given.flatMap((c): (Comp & { url: string })[] => {

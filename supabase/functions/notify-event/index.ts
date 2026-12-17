@@ -15,7 +15,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-const money = (n: number) => new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0, notation: n >= 10_000_000 ? "compact" : "standard" }).format(n);
+const money = (n: number, currency = "GBP") => new Intl.NumberFormat("en-GB", { style: "currency", currency, maximumFractionDigits: 0, notation: n >= 10_000_000 ? "compact" : "standard" }).format(n);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -52,10 +52,10 @@ Deno.serve(async (req) => {
         break;
       }
       case "deal_published": {
-        const { data: d } = await sb.from("opportunity_products").select("id,title,category,price,location,product_details").eq("id", body.id).maybeSingle();
+        const { data: d } = await sb.from("opportunity_products").select("id,title,category,price,price_currency,location,product_details").eq("id", body.id).maybeSingle();
         if (!d) return json({ error: "Opportunity not found" }, 404);
         const basis = d.product_details?.price_basis ?? d.product_details?.price_estimate_basis;
-        const price = d.price ? `${basis === "source_stated" || basis === "source_extracted" ? "" : "≈ "}${money(Number(d.price))}` : "";
+        const price = d.price ? `${["source_stated", "admin_entered"].includes(basis) ? "" : "≈ "}${money(Number(d.price), d.price_currency || "GBP")}` : "";
         msg = {
           topic: "deals",
           title: "New investment opportunity",

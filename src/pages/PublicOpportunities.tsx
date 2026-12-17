@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { OpportunityPrice, money, priceInfo } from "@/components/opportunities/OpportunityPrice";
+import { OpportunityPrice, priceInfo, priceText } from "@/components/opportunities/OpportunityPrice";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -417,7 +417,7 @@ export default function PublicOpportunities() {
         </>}
         points={[
           { icon: ExLayers, title: "23 asset classes, one search", text: "Filter by category, region, price and conviction instead of trawling dozens of sites." },
-          { icon: ExScale, title: "Prices you can trust", text: "Listed prices come straight from the source. Where none is published, we show a clearly labelled estimate with its range." },
+          { icon: ExScale, title: "Prices you can trust", text: "Listed prices come straight from the source. Where none is published, we show a labelled estimate with the sales behind it, or say the price isn't confirmed." },
           { icon: ExGauge, title: "A consistent way to compare", text: "Every opportunity is scored 0–5 on the same conviction framework, whatever the asset." },
           { icon: ExLink, title: "Straight to the source", text: "Members can open the original listing to check the details and speak to the provider directly." },
         ]}
@@ -541,12 +541,12 @@ function OpportunityCard({ item, onOpen }: { item: OpportunityPreview; onOpen: (
             <span className="text-[10px] uppercase tracking-widest text-slate-400">{categoryLabel}</span>
           </div>
           <h4 className="text-sm font-semibold text-slate-900 leading-snug">{item.title}</h4>
-          {item.price ? (
+          {priceText(item) ? (
             <p className="text-sm font-bold text-slate-900">
-              {priceInfo(item).source === "listed" ? "" : "≈ "}{money(item.price, item.price_currency || "GBP")}
+              {priceText(item)}
               <span className="ml-1.5 text-[11px] font-medium text-slate-500">{priceInfo(item).source === "listed" ? priceInfo(item).kind ?? "Listed price" : "FlowPulse estimate"}</span>
             </p>
-          ) : null}
+          ) : <p className="text-xs text-slate-500">Price not confirmed</p>}
           <p className="text-xs text-slate-600 leading-relaxed line-clamp-5">{description}</p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px] text-slate-500">
             {locationLabel && (

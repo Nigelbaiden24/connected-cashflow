@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ExternalLink, FolderOpen, Loader2, Scale, X } from "lucide-react";
+import { Check, ExternalLink, FolderOpen, Loader2, Scale, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { DealPackageDialog } from "@/components/admin/DealPackages";
 import { LIVE_DEAL_CATEGORIES } from "@/components/admin/OpportunityPricingPanel";
 import { ScrapeItemView } from "@/components/admin/ScrapeItemView";
 import { SellerBadge, SellerChecks } from "@/components/admin/SourcingSites";
-import { approveDeal, price, rejectDeal, type Assessment, type Deal, type DealFlow as Flow, type VerdictWord } from "@/lib/agentDesk";
+import { approveDeal, findPrice, price, rejectDeal, type Assessment, type Deal, type DealFlow as Flow, type VerdictWord } from "@/lib/agentDesk";
 import { cn } from "@/lib/utils";
 
 export const categoryName = (c: string) => LIVE_DEAL_CATEGORIES[c] ?? c.replace(/_/g, " ");
@@ -51,7 +51,7 @@ export const assessPrompt = (ds: Deal[]) => ds.length === 1 ? `Assess this deal 
 /** The one queue of deals: what the scraper found, what the agent thinks of it, and what you have approved. */
 export function DealFlow({ flow, error, compact, stage, onStage, onAsk, onChanged, busyAgent }: Props) {
   const [open, setOpen] = useState<Deal | null>(null), [folder, setFolder] = useState<{ id: string; title: string } | null>(null), [busy, setBusy] = useState(""), [confirm, setConfirm] = useState<{ deal: Deal; act: "approve" | "reject" } | null>(null);
-  const [category, setCategory] = useState(""), [q, setQ] = useState("");
+  const [category, setCategory] = useState(""), [q, setQ] = useState(""), [pricing, setPricing] = useState<string | null>(null);
   const decide = async (d: Deal, act: "approve" | "reject") => {
     setBusy(d.id);
     try { await (act === "approve" ? approveDeal(d) : rejectDeal(d)); toast.success(act === "approve" ? "Approved. It's live for investors." : "Rejected."); setOpen(null); onChanged(); }
@@ -59,9 +59,15 @@ export function DealFlow({ flow, error, compact, stage, onStage, onAsk, onChange
   };
   const all = flow?.[stage] ?? [], cats = [...new Set(all.map((d) => d.category).filter(Boolean))].sort();
   const rows = compact ? all.slice(0, 25) : all.filter((d) => (!category || d.category === category) && (!q || `${d.title} ${d.summary ?? ""} ${d.tags.join(" ")}`.toLowerCase().includes(q.toLowerCase())));
+  const lookUp = async (d: Deal) => {
+    setPricing(d.id);
+    try { const r = await findPrice(d.id); (r.found ? toast.success : toast.info)(r.text); setOpen(null); onChanged(); }
+    catch (e) { toast.error((e as Error).message); } finally { setPricing(null); }
+  };
   const Actions = ({ d, full }: { d: Deal; full?: boolean }) => (
     <div className="flex flex-wrap items-center gap-1.5">
       {d.kind === "live" ? <button type="button" className="cal-pill" onClick={() => setFolder({ id: d.id, title: d.title })}><FolderOpen className="h-3.5 w-3.5" />{d.folder === "ready" ? "Open folder" : d.folder ? "Folder in progress" : "Create folder"}</button> : <>
+        {!d.price && <button type="button" className="cal-pill" disabled={!!pricing} onClick={() => void lookUp(d)}>{pricing === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}{pricing === d.id ? "Finding price" : "Find price"}</button>}
         {!d.assessment && <button type="button" className="cal-pill cal-pill-primary" disabled={busyAgent} onClick={() => { setOpen(null); onAsk(assessPrompt([d])); }}><Scale className="h-3.5 w-3.5" />Assess</button>}
         <button type="button" className={cn("cal-pill", d.assessment?.verdict === "pursue" && "cal-pill-primary")} disabled={busy === d.id} onClick={() => setConfirm({ deal: d, act: "approve" })}>{busy === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}{d.kind === "draft" ? "Publish" : "Approve"}</button>
         {d.kind === "draft" && full && <button type="button" className="cal-pill" onClick={() => setFolder({ id: d.id, title: d.title })}><FolderOpen className="h-3.5 w-3.5" />Folder</button>}
@@ -110,7 +116,7 @@ export function DealFlow({ flow, error, compact, stage, onStage, onAsk, onChange
       </Dialog>
       <AlertDialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{confirm?.act === "approve" ? "Publish this deal to investors?" : "Reject this deal?"}</AlertDialogTitle>
-          <AlertDialogDescription>{confirm?.deal.title}{confirm?.act === "approve" ? (confirm.deal.assessment?.verdict === "pursue" ? ". Investors will see it straight away and may be notified." : `. ${confirm.deal.assessment ? `The agent's verdict is ${WORD[confirm.deal.assessment.verdict].toLowerCase()}` : "The agent hasn't assessed it"}. Investors will see it straight away and may be notified.`) : ". It leaves the queue."}</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogDescription>{confirm?.deal.title}{confirm?.act === "approve" ? (confirm.deal.assessment?.verdict === "pursue" ? ". Investors will see it straight away and may be notified." : `. ${confirm.deal.assessment ? `The agent's verdict is ${WORD[confirm.deal.assessment.verdict].toLowerCase()}` : "The agent hasn't assessed it"}${confirm.deal.price ? "" : ". It has no confirmed price, and investors will be told so"}. Investors will see it straight away and may be notified.`) : ". It leaves the queue."}</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => { const c = confirm!; setConfirm(null); void decide(c.deal, c.act); }}>{confirm?.act === "approve" ? "Publish" : "Reject"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
       </AlertDialog>
       <DealPackageDialog deal={folder} onClose={() => { setFolder(null); onChanged(); }} />
