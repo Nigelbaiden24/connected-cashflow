@@ -1,4 +1,3 @@
-import { BRAND_FULL } from "@/lib/brand";
 import { BrandName } from "@/components/brand/BrandName";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -14,11 +13,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import {
   Lock,
   ArrowRight,
-  Sparkles,
   Loader2,
-  ShieldCheck,
-  Activity,
-  Gauge,
   ChevronRight,
   TrendingUp,
   MapPin,
@@ -122,6 +117,10 @@ const PRICE_BANDS: Array<{ key: string; label: string; min: number; max: number 
   { key: "gt10m", label: "£10m+", min: 10_000_000, max: Infinity },
 ];
 
+/** Deals shown under each category heading before "View all". */
+const PER_GROUP = 3;
+const labelOf = (c: string) => { const t = CATEGORY_LABEL[c] ?? c.replace(/_/g, " "); return t.charAt(0).toUpperCase() + t.slice(1); };
+
 export default function PublicOpportunities() {
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
@@ -197,9 +196,18 @@ export default function PublicOpportunities() {
     return list;
   }, [items, activeCategory, subCategory, region, priceBand, priceType, conviction, query, sort]);
 
+  // With every category showing, deals sit under a heading for each one. Choosing a category shows just that list.
+  const groups = useMemo(() => {
+    if (activeCategory !== "all") return null;
+    const m = new Map<string, OpportunityPreview[]>(LIVE_CATEGORIES.map((c) => [c, []]));
+    filtered.forEach((i) => { const c = categoryOf(i.category); m.set(c, [...(m.get(c) ?? []), i]); });
+    return [...m.entries()].filter(([, deals]) => deals.length > 0);
+  }, [filtered, activeCategory]);
+
   const filtersOn = !!query.trim() || region !== "all" || priceBand !== "all" || priceType !== "all" || conviction !== "all" || subCategory !== "all";
   const clearFilters = () => { setQuery(""); setRegion("all"); setPriceBand("all"); setPriceType("all"); setConviction("all"); setSubCategory("all"); };
   const pickCategory = (c: string) => { setActiveCategory(c); setSubCategory("all"); };
+  const openCategory = (c: string) => { pickCategory(c); window.scrollTo({ top: 0 }); };
   const activeLabel = activeCategory === "all" ? "" : CATEGORY_LABEL[activeCategory] ?? activeCategory;
 
   const openAuth = (mode: "signin" | "signup", title?: string) => {
@@ -250,62 +258,67 @@ export default function PublicOpportunities() {
         </div>
       </header>
 
-      {/* Hero */}
-      <section className="container mx-auto px-4 pt-16 pb-10 text-center">
-        <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-1.5 text-xs text-slate-600 backdrop-blur">
-          <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
-          {BRAND_FULL} · Curated opportunities desk
-        </div>
-        <h1 className="mt-6 text-5xl md:text-6xl font-bold tracking-tight text-slate-900">
-          Institutional{" "}
-          <span className="bg-gradient-to-r from-indigo-600 to-indigo-500 bg-clip-text text-transparent">
-            Opportunities
-          </span>
-        </h1>
-        <p className="text-slate-500 mt-5 max-w-2xl mx-auto text-lg leading-relaxed">
-          Real estate, private markets, alternatives, businesses and more — every opportunity vetted on a 0–5 conviction
-          framework by the FlowPulse analyst desk.
-        </p>
-        <div className="mt-8 flex flex-wrap justify-center gap-3 text-xs text-slate-500">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" /> Vetted by analysts
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5">
-            <Activity className="h-3.5 w-3.5 text-sky-500" /> Updated continuously
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5">
-            <Gauge className="h-3.5 w-3.5 text-indigo-500" /> 0–5 conviction scoring
-          </span>
-        </div>
-      </section>
-
-      <PageExplainer
-        eyebrow="What is Opportunity Intelligence?"
-        title="Investment opportunities beyond the stock market, in one place"
-        intro={<>
-          <p>FlowPulse brings together publicly listed opportunities across 23 asset classes, from property, land and private markets to fine wine, art and royalties, and reviews them before they are published here.</p>
-          <p>Each one shows what it is, where it is, what it costs and how strongly our framework rates it, so you can quickly decide which deserve a closer look.</p>
-        </>}
-        points={[
-          { icon: ExLayers, title: "23 asset classes, one search", text: "Filter by category, region, price and conviction instead of trawling dozens of sites." },
-          { icon: ExScale, title: "Prices you can trust", text: "Listed prices come straight from the source. Where none is published, we show a clearly labelled estimate with its range." },
-          { icon: ExGauge, title: "A consistent way to compare", text: "Every opportunity is scored 0–5 on the same conviction framework, whatever the asset." },
-          { icon: ExLink, title: "Straight to the source", text: "Members can open the original listing to check the details and speak to the provider directly." },
-        ]}
-        note="Opportunities are listed by third parties and are not recommendations. Always carry out your own due diligence; capital is at risk."
-        accent="indigo"
-      />
-
       {/* Filters + Grid */}
-      <section className="container mx-auto px-4 pb-24">
+      <section className="container mx-auto px-4 pb-16 pt-6 md:pt-8">
+        <h1 className="mb-4 text-2xl font-bold tracking-tight text-slate-900 md:text-3xl">Opportunities</h1>
+
+        {/* Filter bar */}
+        <div className="mb-4 rounded-2xl border border-slate-200 bg-white/90 p-3 shadow-sm backdrop-blur">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.4fr_repeat(5,minmax(0,1fr))]">
+            <div className="relative col-span-2 md:col-span-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} type="search" aria-label="Search opportunities" placeholder="Search deals or places" className="h-10 rounded-xl border-slate-200 pl-9" />
+            </div>
+            <Select value={region} onValueChange={setRegion}>
+              <SelectTrigger aria-label="Region" className="h-10 rounded-xl border-slate-200"><SelectValue placeholder="Region" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All regions</SelectItem>
+                {REGIONS.map((r) => <SelectItem key={r.key} value={r.key}>{r.label}</SelectItem>)}
+                <SelectItem value="global">Global / other</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={priceBand} onValueChange={setPriceBand}>
+              <SelectTrigger aria-label="Price" className="h-10 rounded-xl border-slate-200"><SelectValue placeholder="Price" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Any price</SelectItem>
+                {PRICE_BANDS.map((b) => <SelectItem key={b.key} value={b.key}>{b.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={priceType} onValueChange={(v) => setPriceType(v as "all" | "listed")}>
+              <SelectTrigger aria-label="Price type" className="h-10 rounded-xl border-slate-200"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All price types</SelectItem>
+                <SelectItem value="listed">Listed prices only</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={conviction} onValueChange={setConviction}>
+              <SelectTrigger aria-label="Conviction" className="h-10 rounded-xl border-slate-200"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Any conviction</SelectItem>
+                <SelectItem value="4">4.0+ high conviction</SelectItem>
+                <SelectItem value="3">3.0+ and above</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={sort} onValueChange={setSort}>
+              <SelectTrigger aria-label="Sort by" className="h-10 rounded-xl border-slate-200"><SlidersHorizontal className="mr-1 h-3.5 w-3.5 text-slate-400" /><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="newest">Newest first</SelectItem>
+                <SelectItem value="price_low">Price: low to high</SelectItem>
+                <SelectItem value="price_high">Price: high to low</SelectItem>
+                <SelectItem value="conviction">Highest conviction</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
         {/* Categories: all 23, always available */}
-        <div className="mb-5 -mx-4 overflow-x-auto px-4 pb-2">
-          <div className="flex w-max gap-2 md:w-auto md:flex-wrap md:justify-center">
+        <div className="-mx-4 mb-4 overflow-x-auto px-4 pb-2">
+          <div role="group" aria-label="Category" className="flex w-max gap-2 md:w-auto md:flex-wrap">
             {["all", ...LIVE_CATEGORIES].map((c) => {
               const n = c === "all" ? items.length : counts[c] ?? 0;
               const on = activeCategory === c;
               return (
-                <button key={c} onClick={() => pickCategory(c)}
+                <button key={c} type="button" aria-pressed={on} onClick={() => pickCategory(c)}
                   className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-xs font-medium transition-all ${
                     on ? "border-slate-900 bg-slate-900 text-white" : n ? "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-900" : "border-dashed border-slate-200 bg-white/60 text-slate-400 hover:text-slate-600"}`}>
                   {c === "all" ? "All categories" : CATEGORY_LABEL[c] ?? c}
@@ -316,64 +329,16 @@ export default function PublicOpportunities() {
           </div>
         </div>
 
-        {/* Filter bar */}
-        <div className="mb-4 rounded-2xl border border-slate-200 bg-white/90 p-3 shadow-sm backdrop-blur">
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.4fr_repeat(5,minmax(0,1fr))]">
-            <div className="relative col-span-2 md:col-span-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search deals, places…" className="h-10 rounded-xl border-slate-200 pl-9" />
-            </div>
-            <Select value={region} onValueChange={setRegion}>
-              <SelectTrigger className="h-10 rounded-xl border-slate-200"><SelectValue placeholder="Region" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All regions</SelectItem>
-                {REGIONS.map((r) => <SelectItem key={r.key} value={r.key}>{r.label}</SelectItem>)}
-                <SelectItem value="global">Global / other</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={priceBand} onValueChange={setPriceBand}>
-              <SelectTrigger className="h-10 rounded-xl border-slate-200"><SelectValue placeholder="Price" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Any price</SelectItem>
-                {PRICE_BANDS.map((b) => <SelectItem key={b.key} value={b.key}>{b.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={priceType} onValueChange={(v) => setPriceType(v as "all" | "listed")}>
-              <SelectTrigger className="h-10 rounded-xl border-slate-200"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All price types</SelectItem>
-                <SelectItem value="listed">Listed prices only</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={conviction} onValueChange={setConviction}>
-              <SelectTrigger className="h-10 rounded-xl border-slate-200"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Any conviction</SelectItem>
-                <SelectItem value="4">4.0+ high conviction</SelectItem>
-                <SelectItem value="3">3.0+ and above</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={sort} onValueChange={setSort}>
-              <SelectTrigger className="h-10 rounded-xl border-slate-200"><SlidersHorizontal className="mr-1 h-3.5 w-3.5 text-slate-400" /><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="newest">Newest first</SelectItem>
-                <SelectItem value="price_low">Price: low to high</SelectItem>
-                <SelectItem value="price_high">Price: high to low</SelectItem>
-                <SelectItem value="conviction">Highest conviction</SelectItem>
-              </SelectContent>
-            </Select>
+        {subCategories.length > 0 && (
+          <div className="mb-4 flex flex-wrap gap-1.5">
+            {[["all", 0] as [string, number], ...subCategories].map(([sc, n]) => (
+              <button key={sc} type="button" aria-pressed={subCategory === sc} onClick={() => setSubCategory(sc)}
+                className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${subCategory === sc ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
+                {sc === "all" ? `All ${activeLabel.toLowerCase()}` : `${sc} · ${n}`}
+              </button>
+            ))}
           </div>
-          {subCategories.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3">
-              {[["all", 0] as [string, number], ...subCategories].map(([sc, n]) => (
-                <button key={sc} onClick={() => setSubCategory(sc)}
-                  className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${subCategory === sc ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
-                  {sc === "all" ? `All ${activeLabel.toLowerCase()}` : `${sc} · ${n}`}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        )}
 
         {!loading && (
           <div className="mb-6 flex items-center justify-between text-sm text-slate-500">
@@ -408,11 +373,36 @@ export default function PublicOpportunities() {
           </Card>
         ) : (
           <div className="relative">
-            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {filtered.map((o) => (
-                <OpportunityCard key={o.id} item={o} onOpen={() => handleOpen(o)} />
-              ))}
-            </div>
+            {groups ? (
+              <div className="space-y-12">
+                {groups.map(([c, deals]) => {
+                  const label = labelOf(c);
+                  return (
+                    <section key={c} aria-labelledby={`cat-${c}`}>
+                      <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-slate-200 pb-3">
+                        <h2 id={`cat-${c}`} className="text-xl font-semibold tracking-tight text-slate-900">
+                          {label} <span className="ml-1 text-sm font-normal text-slate-500">{deals.length}</span>
+                        </h2>
+                        {deals.length > PER_GROUP && (
+                          <button type="button" onClick={() => openCategory(c)} aria-label={`View all ${deals.length} in ${label}`} className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-indigo-600 hover:underline">
+                            View all <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                        {deals.slice(0, PER_GROUP).map((o) => <OpportunityCard key={o.id} item={o} onOpen={() => handleOpen(o)} />)}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                {filtered.map((o) => (
+                  <OpportunityCard key={o.id} item={o} onOpen={() => handleOpen(o)} />
+                ))}
+              </div>
+            )}
 
             <div className="mt-12 rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 p-8 text-center">
               <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500/20 to-indigo-600/10 border border-indigo-400/30 mb-4">
@@ -446,6 +436,23 @@ export default function PublicOpportunities() {
           </div>
         )}
       </section>
+
+      <PageExplainer
+        eyebrow="What is Opportunity Intelligence?"
+        title="Investment opportunities beyond the stock market, in one place"
+        intro={<>
+          <p>FlowPulse brings together publicly listed opportunities across 23 asset classes, from property, land and private markets to fine wine, art and royalties, and reviews them before they are published here.</p>
+          <p>Each one shows what it is, where it is, what it costs and how strongly our framework rates it, so you can quickly decide which deserve a closer look.</p>
+        </>}
+        points={[
+          { icon: ExLayers, title: "23 asset classes, one search", text: "Filter by category, region, price and conviction instead of trawling dozens of sites." },
+          { icon: ExScale, title: "Prices you can trust", text: "Listed prices come straight from the source. Where none is published, we show a clearly labelled estimate with its range." },
+          { icon: ExGauge, title: "A consistent way to compare", text: "Every opportunity is scored 0–5 on the same conviction framework, whatever the asset." },
+          { icon: ExLink, title: "Straight to the source", text: "Members can open the original listing to check the details and speak to the provider directly." },
+        ]}
+        note="Opportunities are listed by third parties and are not recommendations. Always carry out your own due diligence; capital is at risk."
+        accent="indigo"
+      />
 
       <ResearchAuthDialog
         open={authOpen}

@@ -13,7 +13,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { OpportunityShowcase } from "@/components/opportunities/OpportunityShowcase";
-import { SectorFolderGrid } from "@/components/opportunities/SectorFolderGrid";
 import { AdvancedFilters, type FilterState } from "@/components/opportunities/AdvancedFilters";
 import { OpportunityWorldMap } from "@/components/opportunities/OpportunityWorldMap";
 import { ShowcaseDarkToggle } from "@/components/showcase/ShowcaseDarkToggle";
@@ -155,7 +154,6 @@ export default function OpportunityIntelligence() {
   const [priceFilter, setPriceFilter] = useState<"all" | "listed" | "valued">("all");
   const [freshness, setFreshness] = useState<"all" | "7" | "30">("all");
   const [viewMode, setViewMode] = useState<"grid" | "list" | "showcase" | "map">("grid");
-  const [showFolders, setShowFolders] = useState(true);
   const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
   const [advancedFilters, setAdvancedFilters] = useState<FilterState>({
     geography: "all", ticketMin: "", ticketMax: "", expectedReturn: "all", riskRating: "all", dealStage: "all"
@@ -356,11 +354,12 @@ export default function OpportunityIntelligence() {
 
   
 
-  const handleSelectSector = (category: string) => {
-    setActiveCategory(category);
-    setShowFolders(false);
-  };
-  const handleBackToFolders = () => { setActiveCategory("all"); setShowFolders(true); };
+  // With every category showing, the grid puts deals under a heading for each one.
+  const groups = activeCategory === "all"
+    ? [...new Set([...Object.keys(categoryConfig), ...filteredOpportunities.map((o) => o.category)])]
+        .map((key) => ({ key, label: categoryConfig[key as keyof typeof categoryConfig]?.label ?? key.replace(/_/g, " ").replace(/^uk\b/, "UK").replace(/^./, (c) => c.toUpperCase()), deals: filteredOpportunities.filter((o) => o.category === key) }))
+        .filter((g) => g.deals.length > 0)
+    : null;
 
   return (
     <StarryBackground className="min-h-screen w-full">
@@ -375,29 +374,16 @@ export default function OpportunityIntelligence() {
               <p className="text-muted-foreground">Real-time investment opportunities across multiple asset classes</p>
             </div>
           </div>
-          {!showFolders && (
-            <Button variant="outline" onClick={handleBackToFolders} className="gap-2">
-              <ArrowLeft className="h-4 w-4" /> All Sectors
-            </Button>
-          )}
         </div>
 
-        {showFolders && (
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold text-muted-foreground">Browse by Sector</h2>
-            <SectorFolderGrid categoryConfig={categoryConfig} categoryCounts={categoryCounts} onSelectCategory={handleSelectSector} />
-          </div>
-        )}
-
-        {!showFolders && (
           <>
-            <div className="flex flex-col sm:flex-row gap-4 items-start">
-              <div className="relative flex-1">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <div className="relative w-full lg:w-auto lg:flex-1">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input placeholder="Search opportunities..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-10" />
+                <Input type="search" aria-label="Search opportunities" placeholder="Search opportunities" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-10" />
               </div>
               <Select value={priceFilter} onValueChange={(v) => setPriceFilter(v as typeof priceFilter)}>
-                <SelectTrigger className="w-[170px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Price type" className="w-[calc(50%-0.25rem)] sm:w-[170px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All prices</SelectItem>
                   <SelectItem value="listed">Listed prices only</SelectItem>
@@ -405,7 +391,7 @@ export default function OpportunityIntelligence() {
                 </SelectContent>
               </Select>
               <Select value={freshness} onValueChange={(v) => setFreshness(v as typeof freshness)}>
-                <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Date added" className="w-[calc(50%-0.25rem)] sm:w-[140px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Any time</SelectItem>
                   <SelectItem value="7">Last 7 days</SelectItem>
@@ -413,7 +399,7 @@ export default function OpportunityIntelligence() {
                 </SelectContent>
               </Select>
               <Select value={sortBy} onValueChange={setSortBy}>
-                <SelectTrigger className="w-[180px]"><SelectValue placeholder="Sort by" /></SelectTrigger>
+                <SelectTrigger aria-label="Sort by" className="w-[calc(50%-0.25rem)] sm:w-[180px]"><SelectValue placeholder="Sort by" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="newest">Newest First</SelectItem>
                   <SelectItem value="price_high">Price: High to Low</SelectItem>
@@ -452,13 +438,14 @@ export default function OpportunityIntelligence() {
             {/* Advanced Filters */}
             <AdvancedFilters onFiltersChange={setAdvancedFilters} activeCategory={activeCategory} />
 
-            <Tabs value={activeCategory} onValueChange={(val) => { setActiveCategory(val); setShowFolders(false); }} className="w-full">
-              <TabsList className="flex flex-wrap h-auto gap-1 p-1">
+            <Tabs value={activeCategory} onValueChange={setActiveCategory} className="w-full">
+              <TabsList className="flex h-auto justify-start gap-1 overflow-x-auto p-1 md:flex-wrap">
                 <TabsTrigger value="all" className="flex-shrink-0">All Deals</TabsTrigger>
                 {Object.entries(categoryConfig).map(([key, config]) => (
                   <TabsTrigger key={key} value={key} className="flex items-center gap-1.5 flex-shrink-0">
                     <config.icon className="h-3.5 w-3.5" />
-                    <span className="hidden md:inline">{config.label}</span>
+                    <span>{config.label}</span>
+                    <span className="text-xs text-muted-foreground">{categoryCounts[key] ?? 0}</span>
                   </TabsTrigger>
                 ))}
               </TabsList>
@@ -481,6 +468,18 @@ export default function OpportunityIntelligence() {
                   <OpportunityWorldMap opportunities={filteredOpportunities} />
                 ) : viewMode === "showcase" ? (
                   <OpportunityShowcase opportunities={filteredOpportunities} categoryConfig={categoryConfig} detailBasePath={detailBasePath} />
+                ) : viewMode === "grid" && groups ? (
+                  <div className="space-y-10">
+                    {groups.map((g) => (
+                      <section key={g.key} aria-labelledby={`cat-${g.key}`}>
+                        <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-border pb-3">
+                          <h2 id={`cat-${g.key}`} className="text-xl font-semibold tracking-tight">{g.label} <span className="ml-1 text-sm font-normal text-muted-foreground">{g.deals.length}</span></h2>
+                          {g.deals.length > 3 && <Button variant="link" size="sm" className="h-auto shrink-0 p-0" aria-label={`View all ${g.deals.length} in ${g.label}`} onClick={() => { setActiveCategory(g.key); window.scrollTo({ top: 0 }); }}>View all <ChevronRight className="h-4 w-4" /></Button>}
+                        </div>
+                        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">{g.deals.slice(0, 3).map((opp) => <OpportunityCard key={opp.id} opportunity={opp} />)}</div>
+                      </section>
+                    ))}
+                  </div>
                 ) : viewMode === "grid" ? (
                   <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                     {filteredOpportunities.map((opp) => <OpportunityCard key={opp.id} opportunity={opp} />)}
@@ -563,7 +562,6 @@ export default function OpportunityIntelligence() {
               </TabsContent>
             </Tabs>
           </>
-        )}
       </div>
 
       {/* Stocks/Crypto Morningstar-Style Analysis Panel */}
