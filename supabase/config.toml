@@ -225,3 +225,6 @@ verify_jwt = false
 
 [functions.deal-package]
 verify_jwt = false
+
+[functions.seller-submission]
+verify_jwt = false

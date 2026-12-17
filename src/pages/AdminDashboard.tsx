@@ -29,6 +29,7 @@ import { UserManagement } from "@/components/admin/UserManagement";
 import { DemoRequests } from "@/components/admin/DemoRequests";
 import { AdminReportUpload } from "@/components/reports/AdminReportUpload";
 import { PurchasableReportUpload } from "@/components/admin/PurchasableReportUpload";
+import { SellerSubmissions } from "@/components/admin/SellerSubmissions";
 import { PlatformEnquiries } from "@/components/admin/PlatformEnquiries";
 import { InsightsAccessRequests } from "@/components/admin/InsightsAccessRequests";
 import { OpportunityUpload } from "@/components/admin/OpportunityUpload";
@@ -104,6 +105,7 @@ export default function AdminDashboard() {
         { id: 'users', label: 'Users' },
         { id: 'demo-requests', label: 'Demo Requests' },
         { id: 'enquiries', label: 'Enquiries' },
+        { id: 'seller-submissions', label: 'Items to sell' },
       ],
     },
     'dm-finder': {
@@ -925,6 +927,7 @@ export default function AdminDashboard() {
           {activeTab === 'company-finder' && <CompanyFinderPanel />}
           
           {activeTab === 'enquiries' && <PlatformEnquiries />}
+          {activeTab === 'seller-submissions' && <SellerSubmissions />}
 
           {activeTab === 'insights-requests' && <InsightsAccessRequests />}
           
