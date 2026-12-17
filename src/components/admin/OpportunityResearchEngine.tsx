@@ -1,3 +1,4 @@
+import { checkFor, type SourceCheck } from "@/lib/sourceCheck";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -343,6 +344,8 @@ interface ScrapedOpportunity {
 }
 
 interface SourceMetadata {
+  siteChecks?: Record<string, SourceCheck>;
+  sitesHeld?: string[];
   sources: SourceRecord[];
   searchResultUrls: string[];
   searchResults: { title: string; url: string; description: string; imageUrl?: string }[];
@@ -584,6 +587,7 @@ ${opp.key_metrics ? `Metrics: ${JSON.stringify(opp.key_metrics)}` : ""}`;
         risks: opp.risk_level ? `${opp.risk_level} risk` : null,
         product_details: {
           source_url: opp.source_url,
+          source_check: checkFor(sourceMetadata?.siteChecks, opp.source_url) as any,
           source_website: opp.source_website,
           projected_returns: opp.projected_returns,
           key_metrics: opp.key_metrics,
@@ -752,7 +756,7 @@ ${opp.key_metrics ? `Metrics: ${JSON.stringify(opp.key_metrics)}` : ""}`;
       toast.error("Select at least one category for auto-scan");
       return;
     }
-    // Every run costs ~8 searches, ~8 page scrapes and a large AI call, so the
+    // Every run costs ~12 searches, up to 18 page reads, checks on new companies and a large AI call, so the
     // shortest interval is 30 minutes.
     const minutes = Math.max(30, parseInt(autoScanInterval) || 60);
     setAutoScanRunning(true);

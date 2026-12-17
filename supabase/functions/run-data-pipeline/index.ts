@@ -347,14 +347,12 @@ async function runOneSource(supabase: any, schedule: any): Promise<any> {
 
   const { data: runRow } = await supabase.from("pipeline_runs").insert({
     source, status: "running", attempt: 1, triggered_by: schedule.triggered_by ?? "scheduler",
-    metadata: schedule.config ?? {},
+    metadata: { ...(schedule.config ?? {}), ...(schedule.categories ? { categories: schedule.categories } : {}) },
   }).select("id").single();
   const runId = runRow?.id;
 
-  // Fan out across EVERY investment category exposed on Opportunity
-  // Intelligence on every run. Scraper calls run in parallel (see runOne
-  // below) and per-item enrichment is capped further down, so the run still
-  // fits comfortably inside the edge-function budget.
+  // Scraper calls run in parallel (see runOne below) and per-item enrichment is
+  // capped further down, so the run fits inside the edge-function budget.
   const baseCfg = (schedule.config as Record<string, unknown>) ?? {};
   // Rotate regions across categories so every run covers a global spread,
   // and Africa is ALWAYS represented in every pipeline run.
@@ -374,11 +372,21 @@ async function runOneSource(supabase: any, schedule: any): Promise<any> {
     "Nordics (Sweden Norway Denmark Finland)",
   ];
   const bodies: Record<string, unknown>[] = [];
+  let nextRotation = Number(baseCfg.__rotation) || 0, nextTurn = Number(baseCfg.__turn) || 0;
   if (source === "opportunity-research") {
-    OPPORTUNITY_RESEARCH_CATEGORIES.forEach((cat, idx) => {
+    // A deep dive reads far more per category, so each run takes the next ten and three runs cover all 23.
+    // An admin can name categories for a one-off run, which leaves the rotation where it was.
+    const asked = ((schedule.categories ?? []) as string[]).filter((c) => OPPORTUNITY_RESEARCH_CATEGORIES.includes(c));
+    const per = Math.min(Math.max(Number(baseCfg.categories_per_run) || 10, 1), 12), total = OPPORTUNITY_RESEARCH_CATEGORIES.length;
+    const at = Math.max(0, Number(baseCfg.__rotation) || 0), turn = Math.max(0, Number(baseCfg.__turn) || 0);
+    const chosen = asked.length ? asked.slice(0, per) : Array.from({ length: per }, (_, i) => OPPORTUNITY_RESEARCH_CATEGORIES[(at + i) % total]);
+    nextRotation = asked.length ? at : (at + per) % total;
+    nextTurn = turn + 1;
+    chosen.forEach((cat, idx) => {
       bodies.push({
         category: cat,
-        region: REGIONS[idx % REGIONS.length],
+        region: REGIONS[(turn + idx) % REGIONS.length],
+        turn,
         stream: false,
         deep: false,
         detail: "standard",
@@ -388,7 +396,6 @@ async function runOneSource(supabase: any, schedule: any): Promise<any> {
   } else {
     bodies.push(buildScraperBody(source, baseCfg));
   }
-  const nextRotation = 0;
 
   const errors: any[] = [];
   let fetched = 0, staged = 0, enriched = 0, isNew = 0;
@@ -419,7 +426,7 @@ async function runOneSource(supabase: any, schedule: any): Promise<any> {
       last_status: "failed",
       consecutive_failures: (schedule.consecutive_failures ?? 0) + 1,
       last_error: String(errors[0]?.error ?? "scraper failed").slice(0, 500),
-      config: { ...baseCfg, __rotation: nextRotation },
+      config: { ...baseCfg, __rotation: nextRotation, __turn: nextTurn },
     }).eq("source", source);
     await notifyAdmins(supabase, source, `Scraper failed: ${JSON.stringify(errors).slice(0, 200)}`);
     return { source, status: "failed", errors };
@@ -563,7 +570,7 @@ async function runOneSource(supabase: any, schedule: any): Promise<any> {
     last_status: status,
     consecutive_failures: status === "failed" ? (schedule.consecutive_failures ?? 0) + 1 : 0,
     last_error: status === "failed" ? errors[0]?.error?.toString().slice(0, 500) : null,
-    config: { ...baseCfg, __rotation: nextRotation },
+    config: { ...baseCfg, __rotation: nextRotation, __turn: nextTurn },
   }).eq("source", source);
 
   if (status === "failed") {
@@ -636,6 +643,7 @@ Deno.serve(async (req) => {
     const task = (async () => {
       for (const sched of due) {
         sched.triggered_by = triggeredBy;
+        if (trusted && Array.isArray(body.categories)) sched.categories = body.categories.map(String);
         try { await runOneSource(supabase, sched); }
         catch (e) { console.error("[runOneSource] uncaught", sched.source, e); }
       }

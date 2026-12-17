@@ -246,13 +246,17 @@ export function planDocs(deal: Deal, w: Written, sources: Source[], today = new 
       { t: "note", title: "Before you send this", text: "This is a template filled in automatically. Complete the parts in brackets and have a solicitor review it." },
     ],
   };
-  const regulated = groupOf(deal.category) === "security";
+  const regulated = groupOf(deal.category) === "security", check = deal.product_details?.source_check;
   const record: DealDoc = {
     kicker: "Source record", title, subtitle: "Where the information came from and how far it can be relied on.", date, facts: [], footer: "Internal working document.",
     blocks: [
       ...(regulated ? [{ t: "note", title: "Check before sharing", text: "This category can include regulated investments. Sending promotional material about one may need approval from a firm authorised by the Financial Conduct Authority. Ask your solicitor before you release this folder." } as Block] : []),
       h("Recorded facts"), { t: "table", head: ["Item", "Value"], widths: [36, 64], rows: facts.map(([a, b]) => [a, b]) }, h("How the price was set"), { t: "p", text: p.basis },
       h("Web sources"), ...(sourceRows.length ? [{ t: "table", head: ["", "Source", "Address", "Status"], widths: [5, 27, 45, 23], rows: sourceRows } as Block] : [{ t: "p", text: "No web source is recorded for this deal." } as Block]),
+      ...(check ? [h("Checks on the source company"), check.checks?.length
+        ? { t: "table", head: ["Check", "Result", "Detail"], widths: [28, 14, 58], rows: check.checks.map((c: any) => [clean(c.label), c.ok ? "Passed" : "Not passed", clean(c.detail)]) } as Block
+        : { t: "p", text: check.status === "known" ? `${clean(check.site)} is on our list of established platforms. No further company checks were run on it, and the individual seller hasn't been checked.` : `${clean(check.site)} was approved by an administrator.` } as Block,
+        { t: "p", text: "These checks show whether an established company runs the website. They don't show that this deal, or the seller behind it, is sound." } as Block] : []),
       h("How these documents were made"), { t: "ul", items: ["The wording was drafted by AI from the deal record and the sources above.", "Sentences containing a figure not found in that evidence were removed automatically.", "Nobody has inspected the item, spoken to the seller or verified ownership for these documents.", "Photos belong to their owners. Confirm permission before using them outside this folder."] },
     ],
   };

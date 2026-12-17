@@ -3,6 +3,7 @@
 // Action tools are never executed by the model: they come back as proposals
 // the admin confirms in the UI, which then calls this function with
 // { execute: { tool, args } }.
+import { siteOf } from "../_shared/sourcing/directory.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { meteredFetch } from "../_shared/metered.ts";
 import { identify } from "../_shared/guard.ts";
@@ -25,7 +26,8 @@ FLOWPULSE IN ONE PARAGRAPH
 FlowPulse is a UK investment-research platform with two customer products: FlowPulse Finance (advisers and planners: research, planning, CRM, compliance, client delivery) and FlowPulse Investor (deal flow, opportunity intelligence, discovery, stocks & crypto research). The admin console sources data with scrapers and AI, reviews it, and publishes it to those products. Currency is GBP. Content must never fabricate figures, ratings or price targets, and is general research, not personal advice.
 
 CORE WORKFLOWS
-1. Data pipeline (tab "data-pipeline"): pipeline_schedule lists sources (opportunity-research, investor-finder, elite-scraper, companies-house…) with cadence, next_run_at, last_status, consecutive_failures. run-data-pipeline scrapes due sources, de-duplicates, enriches with AI and stages rows in pipeline_pending_items (status pending). An admin approves (RPC approve_pending_item → promoted into opportunity_products, shown in FlowPulse Investor › Opportunity Intelligence) or rejects. pipeline_runs records each run.
+1. Data pipeline (tab "data-pipeline"): pipeline_schedule lists sources (opportunity-research, investor-finder, elite-scraper, companies-house…) with cadence, next_run_at, last_status, consecutive_failures. run-data-pipeline scrapes due sources (opportunity-research deep-dives ten categories a run, so three runs cover all 23; it searches well-known platforms, specialist sites and the open web, and reads the listings in full), de-duplicates, enriches with AI and stages rows in pipeline_pending_items (status pending). An admin approves (RPC approve_pending_item → promoted into opportunity_products, shown in FlowPulse Investor › Opportunity Intelligence) or rejects. pipeline_runs records each run.
+   Sourcing checks: a company outside the built-in platform list is looked up at Companies House, by web address age, in FCA warnings and in independent reviews. sourcing_sites holds the result: verified, review (its deals are held until an admin decides), trusted or blocked (admin decisions). Financial products always wait for an admin because FCA authorisation isn't checked automatically. When asked about a site, read its row and give the checks plainly, good and bad. Never call a site safe; the checks show an established company, not a sound deal. Use set_sourcing_site to record the admin's decision.
 2. Analyst AI pipeline (tab "analyst-queue"): analyst-pipeline runs scrape → classify (analyst_raw_signals → analyst_signals) → score (analyst_opportunities) → generate briefs (analyst_briefs) with a compliance check. Briefs are pending, quarantined (compliance flags) , promoted (into opportunities via analyst-promote-brief) or rejected. Its cron honours analyst_pipeline_settings.autoscrape_enabled.
 3. Research reports (tabs "stock-report-scraper", "crypto-report-scraper"): research_scraper_schedules drive run-research-scraper-schedules (daily cap 10 per asset type); manual runs call generate-research-report-ai. Output: generated_research_reports with status draft → promoted (visible on /research-reports) → archived. Reports are structured: executive summary, analysis sections, scenarios/catalysts/risks, sources & disclosures.
 4. Intel (funding signals, "funding-signals"/"deal-flow"): intel-orchestrate (hourly cron) runs intel-ingest-firecrawl (intel_events, status new) then intel-validate (AI extraction → validated/rejected, intel_companies, intel_alerts).
@@ -54,7 +56,7 @@ const fn = (name: string, description: string, properties: Record<string, unknow
 });
 
 const READ_TABLES = [
-  "pipeline_schedule", "pipeline_runs", "pipeline_pending_items", "opportunity_products", "opportunities", "opportunity_inquiries",
+  "pipeline_schedule", "pipeline_runs", "pipeline_pending_items", "sourcing_sites", "opportunity_products", "opportunities", "opportunity_inquiries",
   "analyst_briefs", "analyst_opportunities", "analyst_signals", "analyst_pipeline_runs", "analyst_pipeline_settings",
   "generated_research_reports", "research_scraper_schedules", "research_generation_queue", "orchestrated_reports",
   "intel_events", "intel_companies", "intel_alerts", "intel_sources", "intel_source_runs",
@@ -107,7 +109,13 @@ const ACTION_TOOLS = [
   fn("set_ai_budget", "Change the daily AI/Firecrawl limits.", {
     enabled: { type: "boolean" }, daily_ai_calls: { type: "integer", minimum: 1 }, daily_firecrawl_calls: { type: "integer", minimum: 1 },
   }),
-  fn("run_pipeline_source", "Run one data-pipeline source now (spends credits).", { source: { type: "string" } }, ["source"]),
+  fn("run_pipeline_source", "Run one data-pipeline source now (spends credits). For opportunity-research, give categories to deep-dive only those.", {
+    source: { type: "string" },
+    categories: { type: "array", maxItems: 10, items: { type: "string", enum: ["real_estate","land","rent_to_rent","rent_to_sa","commodities","alternatives","esg","fractional_pe_vc","private_market_platforms","capital_protected_notes","thematics_packaged","copy_trading","royalties","businesses","mini_bonds","timepieces","fine_wine","art","collectibles","luxury_assets","entertainment_finance","insurance_investments","sports_investments"] } },
+  }, ["source"]),
+  fn("set_sourcing_site", "Record the admin's decision on a source website: trusted (use its deals), blocked (never use it) or review (hold its deals).", {
+    site: { type: "string", description: "Domain, e.g. example.co.uk" }, status: { type: "string", enum: ["trusted", "blocked", "review"] }, categories: { type: "array", items: { type: "string" }, description: "Category keys to search it for" },
+  }, ["site", "status"]),
   fn("run_analyst_pipeline", "Run the analyst AI pipeline now (spends credits).", {
     stages: { type: "array", items: { type: "string", enum: ["scrape", "classify", "score", "generate"] } },
   }),
@@ -257,7 +265,8 @@ function describe(name: string, a: any): string {
   switch (name) {
     case "set_auto_scraper": return `Turn scheduled scraping ${a.enabled ? "ON" : "OFF"}`;
     case "set_ai_budget": return `Set daily limits: ${[a.daily_ai_calls && `${a.daily_ai_calls} AI calls`, a.daily_firecrawl_calls && `${a.daily_firecrawl_calls} Firecrawl calls`, a.enabled === false && "limits off"].filter(Boolean).join(", ") || "no change"}`;
-    case "run_pipeline_source": return `Run pipeline source "${a.source}" now (uses credits)`;
+    case "run_pipeline_source": return `Run pipeline source "${a.source}"${a.categories?.length ? ` for ${a.categories.join(", ").replace(/_/g, " ")}` : ""} now (uses credits)`;
+    case "set_sourcing_site": return `Set ${a.site} to ${a.status}`;
     case "run_analyst_pipeline": return `Run the analyst pipeline${a.stages?.length ? ` (${a.stages.join(", ")})` : ""} now (uses credits)`;
     case "set_schedule_enabled": return `${a.enabled ? "Enable" : "Disable"} ${a.kind} schedule ${a.key}`;
     case "approve_pending_item": return `Approve and publish pipeline item ${a.item_id} to ${a.platform ?? "investor"}`;
@@ -306,7 +315,16 @@ async function runAction(sb: SupabaseClient, name: string, a: any, auth: string,
       return value;
     }
     case "run_pipeline_source":
-      return await callFunction("run-data-pipeline", { source: a.source, triggered_by: "admin-agent" }, auth);
+      return await callFunction("run-data-pipeline", { source: a.source, triggered_by: "admin-agent", ...(a.categories?.length ? { categories: a.categories } : {}) }, auth);
+    case "set_sourcing_site": {
+      const site = siteOf(String(a.site ?? ""));
+      if (!site || !["trusted", "blocked", "review"].includes(a.status)) throw new Error("Give a website address and a status of trusted, blocked or review");
+      const { data: prior } = await sb.from("sourcing_sites").select("categories").eq("site", site).maybeSingle();
+      const now = new Date().toISOString(), categories = [...new Set([...(prior?.categories ?? []), ...(a.categories ?? [])])];
+      const { error } = await sb.from("sourcing_sites").upsert({ site, status: a.status, categories, decided_by: userId, decided_at: now, updated_at: now }, { onConflict: "site" });
+      if (error) throw error;
+      return { site, status: a.status };
+    }
     case "run_analyst_pipeline":
       return await callFunction("analyst-pipeline", { trigger: "manual", ...(a.stages?.length ? { stages: a.stages } : {}) }, auth);
     case "set_schedule_enabled": {

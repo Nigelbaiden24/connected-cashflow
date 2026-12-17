@@ -1,3 +1,4 @@
+import { SellerBadge, SellerChecks, SourcingSites } from "@/components/admin/SourcingSites";
 import { useEffect, useMemo, useState, useCallback, useRef, useTransition } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
@@ -457,6 +458,7 @@ export const PipelineDashboard = () => {
                             <Badge className={`text-[10px] bg-gradient-to-r ${scoreTone} border`}>★ {score.toFixed(1)}</Badge>
                           )}
                           <Badge className="text-[10px] bg-violet-50 text-violet-700 border-violet-400/30">{p.source}</Badge>
+                          <SellerBadge check={(p.enriched_payload as any)?.source_check} />
                           <Badge variant="outline" className="text-[10px] border-slate-200 text-slate-600">→ {p.target_table}</Badge>
                           {p.target_platform && <Badge variant="outline" className="text-[10px] border-cyan-400/30 text-cyan-700 bg-cyan-500/5">{p.target_platform}</Badge>}
                         </div>
@@ -495,6 +497,8 @@ export const PipelineDashboard = () => {
           </ScrollArea>
         )}
       </Card>
+
+      <SourcingSites />
 
       {/* Run history */}
       <Card className="p-5 bg-white border-slate-200 backdrop-blur-xl">
@@ -546,6 +550,7 @@ export const PipelineDashboard = () => {
 
           {reviewItem && (
             <div className="space-y-4">
+              <SellerChecks check={(reviewItem.enriched_payload as any)?.source_check} />
               {reviewItem.summary && (
                 <div className="p-3 rounded-xl bg-white border border-slate-200 text-sm text-slate-700">
                   {reviewItem.summary}
