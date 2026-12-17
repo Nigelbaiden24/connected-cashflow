@@ -13,6 +13,7 @@ import {
   ArrowUpRight, Scale, Layers, Music
 } from "lucide-react";
 import { OpportunityAnalyticsCharts } from "@/components/opportunities/OpportunityAnalyticsCharts";
+import { DealDocuments } from "@/components/opportunities/DealDocuments";
 import { OpportunityPrice, SourceLink, priceInfo } from "@/components/opportunities/OpportunityPrice";
 
 const categoryConfig: Record<string, { label: string; icon: any; color: string }> = {
@@ -303,6 +304,8 @@ export default function OpportunityDetailPage() {
                 {opportunity.year_built && <div className="flex justify-between"><span className="text-muted-foreground">Year Built</span><span>{opportunity.year_built}</span></div>}
               </CardContent></Card>
           )}
+
+          <DealDocuments opportunityId={opportunity.id} />
 
           {scoreItems.length > 0 && (
             <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Analyst Scores</CardTitle></CardHeader>

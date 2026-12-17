@@ -15,7 +15,9 @@ import {
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Loader2, Pencil, Trash2, Search, RefreshCw, Star } from "lucide-react";
+import { DealPackageDialog, DealPackageSwitch } from "@/components/admin/DealPackages";
+import { loadPackageStatuses, removePackageFiles, type PackageStatus } from "@/lib/dealPackages";
+import { FolderPlus, FolderOpen, Loader2, Pencil, Trash2, Search, RefreshCw, Star } from "lucide-react";
 
 interface Opp {
   id: string;
@@ -39,6 +41,9 @@ export function OpportunityManager() {
   const [platformFilter, setPlatformFilter] = useState<string>("all");
   const [editing, setEditing] = useState<Opp | null>(null);
   const [saving, setSaving] = useState(false);
+  const [folderFor, setFolderFor] = useState<Opp | null>(null);
+  const [folders, setFolders] = useState<Record<string, PackageStatus>>({});
+  const loadFolders = () => loadPackageStatuses().then(setFolders).catch(() => setFolders({}));
 
   const load = async () => {
     setLoading(true);
@@ -57,6 +62,7 @@ export function OpportunityManager() {
 
   useEffect(() => {
     load();
+    loadFolders();
   }, []);
 
   const filtered = items.filter((i) => {
@@ -68,6 +74,9 @@ export function OpportunityManager() {
 
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this opportunity? This cannot be undone.")) return;
+    if (folders[id]) {
+      try { await removePackageFiles(id); } catch (e) { return toast.error(`Not deleted. Its document folder could not be removed: ${(e as Error).message}`); }
+    }
     const { error } = await supabase.from("opportunity_products").delete().eq("id", id);
     if (error) return toast.error(error.message);
     toast.success("Deleted");
@@ -115,6 +124,8 @@ export function OpportunityManager() {
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} /> Refresh
           </Button>
         </div>
+
+        <DealPackageSwitch />
 
         <div className="flex flex-wrap items-center gap-3 mt-4">
           <div className="relative flex-1 min-w-[220px]">
@@ -196,6 +207,16 @@ export function OpportunityManager() {
                     <div className="flex items-center justify-end gap-1">
                       <Button
                         variant="ghost" size="icon"
+                        title={folders[item.id] ? "Open document folder" : "Create document folder"}
+                        aria-label={`${folders[item.id] ? "Open" : "Create"} document folder for ${item.title}`}
+                        onClick={() => setFolderFor(item)}
+                      >
+                        {folders[item.id] === "building" || folders[item.id] === "queued" ? <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                          : folders[item.id] ? <FolderOpen className={`h-4 w-4 ${folders[item.id] === "failed" ? "text-red-500" : "text-blue-600"}`} />
+                          : <FolderPlus className="h-4 w-4 text-slate-400" />}
+                      </Button>
+                      <Button
+                        variant="ghost" size="icon"
                         title={item.featured ? "Unfeature" : "Feature"}
                         onClick={() => handleToggleFeatured(item)}
                       >
@@ -215,6 +236,8 @@ export function OpportunityManager() {
           </Table>
         )}
       </CardContent>
+
+      <DealPackageDialog deal={folderFor} onClose={() => { setFolderFor(null); loadFolders(); }} />
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent className="max-w-2xl">
