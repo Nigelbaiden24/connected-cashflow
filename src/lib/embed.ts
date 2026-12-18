@@ -1,12 +1,12 @@
-// FlowPulse is shown inside two sites: stanfordberkswell.co.uk at /flowpulse/... and, for the owner, RecRoute at /app/flowpulse.
+// The FlowPulse admin is shown to the owner inside RecRoute at /app/flowpulse.
 // This tells FlowPulse it is there, so it can hide its site header, keep the address bar in step and pass questions across.
 export const PARENT_SITE = "https://stanfordberkswell.co.uk";
 export const RECROUTE = "https://recroute.app";
 
 const framed = (() => { try { return window.self !== window.top; } catch { return true; } })();
-const lovablePreview = /id-preview|lovableproject/.test(window.location.hostname);
+export const isLovablePreview = /id-preview|lovableproject/.test(window.location.hostname);
 
-export const isEmbedded = framed && !lovablePreview;
+export const isEmbedded = framed && !isLovablePreview;
 
 const local = (origin: string) => import.meta.env?.DEV === true && /^http:\/\/localhost(:\d+)?$/.test(origin);
 export const isRecRoute = (origin: string) => /^https:\/\/(www\.)?recroute\.app$/.test(origin) || local(origin);
