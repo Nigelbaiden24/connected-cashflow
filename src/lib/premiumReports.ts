@@ -28,7 +28,11 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 
 export const usePremiumReports = (userId: string | undefined, ready = true) =>
   useQuery({
-    queryKey: ["premium-reports", userId ?? "guest"], queryFn: () => call<PremiumList>({ action: "list" }), enabled: ready, retry: 1, staleTime: 60_000,
+    queryKey: ["premium-reports", userId ?? "guest"], queryFn: async () => {
+      const list = await call<PremiumList>({ action: "list" });
+      if (!Array.isArray(list?.reports)) throw new Error("Premium reports couldn't be loaded.");
+      return list;
+    }, enabled: ready, retry: 1, staleTime: 60_000,
     // Payment happens in another tab, so coming back to this one checks again.
     refetchOnWindowFocus: "always",
   });

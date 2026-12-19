@@ -1,5 +1,6 @@
 import { EmbedBridge } from "@/components/EmbedBridge";
 import { isEmbedded } from "@/lib/embed";
+import { PageBoundary } from "@/components/PageBoundary";
 import { useState, useEffect, lazy, Suspense, memo, useCallback, useRef, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "@/components/ui/toaster";
@@ -257,6 +258,7 @@ const App = () => {
           <Sonner />
           <OfflineBanner />
           <PushBridge />
+          <PageBoundary>
           <Suspense fallback={<PageLoader />}>
             <Routes>
               {/* Public routes */}
@@ -425,6 +427,7 @@ const App = () => {
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
+          </PageBoundary>
         </TooltipProvider>
       </BrowserRouter>
     </QueryClientProvider>

@@ -21,8 +21,13 @@ import {
   Search,
   X,
   SlidersHorizontal,
+  GalleryHorizontal,
+  LayoutGrid,
 } from "lucide-react";
 import { Layers as ExLayers, Scale as ExScale, Gauge as ExGauge, ExternalLink as ExLink } from "lucide-react";
+import { CategoryHeader } from "@/components/opportunities/CategoryHeader";
+import { OpportunityCarousel } from "@/components/opportunities/OpportunityCarousel";
+import { categoryLook } from "@/lib/opportunityCategories";
 import { PageExplainer } from "@/components/home/PageExplainer";
 import { ResearchAuthDialog } from "@/components/research/ResearchAuthDialog";
 
@@ -133,6 +138,7 @@ export default function PublicOpportunities() {
   const [priceType, setPriceType] = useState<"all" | "listed">("all");
   const [conviction, setConviction] = useState("all");
   const [sort, setSort] = useState("newest");
+  const [view, setView] = useState<"carousel" | "grid">("carousel");
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signup");
   const [authTitle, setAuthTitle] = useState<string | undefined>();
@@ -204,7 +210,7 @@ export default function PublicOpportunities() {
   const filtersOn = !!query.trim() || region !== "all" || priceBand !== "all" || priceType !== "all" || conviction !== "all" || subCategory !== "all";
   const clearFilters = () => { setQuery(""); setRegion("all"); setPriceBand("all"); setPriceType("all"); setConviction("all"); setSubCategory("all"); };
   const pickCategory = (c: string) => { setActiveCategory(c); setSubCategory("all"); };
-  const openCategory = (c: string) => { pickCategory(c); window.scrollTo({ top: 0 }); };
+  const openCategory = (c: string) => { pickCategory(c); setView("grid"); window.scrollTo({ top: 0 }); };
   const activeLabel = activeCategory === "all" ? "" : CATEGORY_LABEL[activeCategory] ?? activeCategory;
 
   const openAuth = (mode: "signin" | "signup", title?: string) => {
@@ -224,8 +230,7 @@ export default function PublicOpportunities() {
     <div className="min-h-screen bg-white text-slate-900 selection:bg-indigo-400/30">
       {/* Ambient gradient backdrop */}
       <div className="pointer-events-none fixed inset-0 -z-10">
-        <div className="absolute -top-40 left-1/2 -translate-x-1/2 h-[700px] w-[1200px] rounded-full bg-gradient-to-br from-indigo-500/[0.07] via-sky-400/[0.04] to-transparent blur-3xl" />
-        <div className="absolute bottom-0 right-0 h-[500px] w-[800px] rounded-full bg-gradient-to-tl from-amber-400/[0.06] to-transparent blur-3xl" />
+        <div className="absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_0%,rgba(99,102,241,0.08),transparent_70%),radial-gradient(40%_45%_at_100%_100%,rgba(251,191,36,0.07),transparent_70%)]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(0,0,0,0.03)_1px,transparent_0)] [background-size:24px_24px]" />
       </div>
 
@@ -288,10 +293,12 @@ export default function PublicOpportunities() {
             {["all", ...LIVE_CATEGORIES].map((c) => {
               const n = c === "all" ? items.length : counts[c] ?? 0;
               const on = activeCategory === c;
+              const Icon = c === "all" ? LayoutGrid : categoryLook(c).icon;
               return (
                 <button key={c} type="button" aria-pressed={on} onClick={() => pickCategory(c)}
                   className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-xs font-medium transition-all ${
                     on ? "border-slate-900 bg-slate-900 text-white" : n ? "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-900" : "border-dashed border-slate-200 bg-white/60 text-slate-400 hover:text-slate-600"}`}>
+                  <Icon className={`h-3.5 w-3.5 ${on ? "text-white" : n ? "text-slate-500" : "text-slate-300"}`} />
                   {c === "all" ? "All categories" : CATEGORY_LABEL[c] ?? c}
                   <span className={`rounded-full px-1.5 text-[10px] ${on ? "bg-white/20" : "bg-slate-100 text-slate-500"}`}>{n}</span>
                 </button>
@@ -314,7 +321,17 @@ export default function PublicOpportunities() {
         {!loading && (
           <div className="mb-6 flex items-center justify-between text-sm text-slate-500">
             <span><span className="font-semibold text-slate-900">{filtered.length}</span> {filtered.length === 1 ? "opportunity" : "opportunities"}{activeLabel ? ` in ${activeLabel}` : ""}</span>
-            {filtersOn && <button onClick={clearFilters} className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline"><X className="h-3.5 w-3.5" /> Clear filters</button>}
+            <div className="flex items-center gap-4">
+              {filtersOn && <button onClick={clearFilters} className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline"><X className="h-3.5 w-3.5" /> Clear filters</button>}
+              <div role="group" aria-label="View" className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
+                {([["carousel", "One at a time", GalleryHorizontal], ["grid", "Grid", LayoutGrid]] as const).map(([v, name, Icon]) => (
+                  <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${view === v ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
+                    <Icon className="h-3.5 w-3.5" /> {name}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 
@@ -344,36 +361,24 @@ export default function PublicOpportunities() {
           </Card>
         ) : (
           <div className="relative">
-            {groups ? (
-              <div className="space-y-12">
-                {groups.map(([c, deals]) => {
-                  const label = labelOf(c);
-                  return (
-                    <section key={c} aria-labelledby={`cat-${c}`}>
-                      <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-slate-200 pb-3">
-                        <h2 id={`cat-${c}`} className="text-xl font-semibold tracking-tight text-slate-900">
-                          {label} <span className="ml-1 text-sm font-normal text-slate-500">{deals.length}</span>
-                        </h2>
-                        {deals.length > PER_GROUP && (
-                          <button type="button" onClick={() => openCategory(c)} aria-label={`View all ${deals.length} in ${label}`} className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-indigo-600 hover:underline">
-                            View all <ArrowRight className="h-3.5 w-3.5" />
-                          </button>
-                        )}
+            <div className="space-y-12">
+              {(groups ?? ([[activeCategory, filtered]] as [string, OpportunityPreview[]][])).map(([c, deals]) => {
+                const label = labelOf(c), carousel = view === "carousel";
+                return (
+                  <section key={c} aria-labelledby={`cat-${c}`}>
+                    <CategoryHeader id={`cat-${c}`} category={c} label={label} count={deals.length} attached={carousel}
+                      onViewAll={groups && deals.length > PER_GROUP ? () => openCategory(c) : undefined} />
+                    {carousel ? (
+                      <OpportunityCarousel key={deals[0].id} items={deals} label={label} locked actionLabel="Sign in to view" onOpen={handleOpen} />
+                    ) : (
+                      <div className="mt-5 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                        {(groups ? deals.slice(0, PER_GROUP) : deals).map((o) => <OpportunityCard key={o.id} item={o} onOpen={() => handleOpen(o)} />)}
                       </div>
-                      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-                        {deals.slice(0, PER_GROUP).map((o) => <OpportunityCard key={o.id} item={o} onOpen={() => handleOpen(o)} />)}
-                      </div>
-                    </section>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-                {filtered.map((o) => (
-                  <OpportunityCard key={o.id} item={o} onOpen={() => handleOpen(o)} />
-                ))}
-              </div>
-            )}
+                    )}
+                  </section>
+                );
+              })}
+            </div>
 
             <div className="mt-12 rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 p-8 text-center">
               <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500/20 to-indigo-600/10 border border-indigo-400/30 mb-4">

@@ -12,7 +12,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { OpportunityShowcase } from "@/components/opportunities/OpportunityShowcase";
+import { CategoryHeader } from "@/components/opportunities/CategoryHeader";
+import { OpportunityCarousel } from "@/components/opportunities/OpportunityCarousel";
+import { categoryThumbnailMap } from "@/lib/opportunityCategories";
 import { AdvancedFilters, type FilterState } from "@/components/opportunities/AdvancedFilters";
 import { OpportunityWorldMap } from "@/components/opportunities/OpportunityWorldMap";
 import { ShowcaseDarkToggle } from "@/components/showcase/ShowcaseDarkToggle";
@@ -26,57 +28,6 @@ import {
   Zap, Factory, Shield, Music, Leaf, Repeat, Layers, PieChart,
   Palette, Wine, Plane, Trophy, Film, HeartHandshake, Map, KeyRound, Hotel
 } from "lucide-react";
-
-// Category default thumbnail images
-import thumbRealEstate from "@/assets/opportunities/real_estate.jpg";
-import thumbCommodities from "@/assets/opportunities/commodities.jpg";
-import thumbAlternatives from "@/assets/opportunities/alternatives.jpg";
-import thumbEsg from "@/assets/opportunities/esg.jpg";
-import thumbFractionalPeVc from "@/assets/opportunities/fractional_pe_vc.jpg";
-import thumbPrivateMarketPlatforms from "@/assets/opportunities/private_market_platforms.jpg";
-import thumbCapitalProtectedNotes from "@/assets/opportunities/capital_protected_notes.jpg";
-import thumbThematicsPackaged from "@/assets/opportunities/thematics_packaged.jpg";
-import thumbCopyTrading from "@/assets/opportunities/copy_trading.jpg";
-import thumbRoyalties from "@/assets/opportunities/royalties.webp";
-import thumbBusinesses from "@/assets/opportunities/businesses.jpg";
-import thumbMiniBonds from "@/assets/opportunities/mini_bonds.jpg";
-import thumbTimepieces from "@/assets/opportunities/timepieces.jpg";
-import thumbFineWine from "@/assets/opportunities/fine_wine.jpg";
-import thumbArt from "@/assets/opportunities/art.jpg";
-import thumbCollectibles from "@/assets/opportunities/collectibles.webp";
-import thumbLuxuryAssets from "@/assets/opportunities/luxury_assets.jpg";
-import thumbEntertainmentFinance from "@/assets/opportunities/entertainment_finance.jpg";
-import thumbInsuranceInvestments from "@/assets/opportunities/insurance_investments.jpg";
-import thumbSportsInvestments from "@/assets/opportunities/sports_investments.jpg";
-import thumbLand from "@/assets/opportunities/land.webp";
-import thumbRentToRent from "@/assets/opportunities/rent_to_rent.webp";
-import thumbRentToSa from "@/assets/opportunities/rent_to_sa.webp";
-
-const categoryThumbnailMap: Record<string, string> = {
-  real_estate: thumbRealEstate,
-  land: thumbLand,
-  rent_to_rent: thumbRentToRent,
-  rent_to_sa: thumbRentToSa,
-  commodities: thumbCommodities,
-  alternatives: thumbAlternatives,
-  esg: thumbEsg,
-  fractional_pe_vc: thumbFractionalPeVc,
-  private_market_platforms: thumbPrivateMarketPlatforms,
-  capital_protected_notes: thumbCapitalProtectedNotes,
-  thematics_packaged: thumbThematicsPackaged,
-  copy_trading: thumbCopyTrading,
-  royalties: thumbRoyalties,
-  businesses: thumbBusinesses,
-  mini_bonds: thumbMiniBonds,
-  timepieces: thumbTimepieces,
-  fine_wine: thumbFineWine,
-  art: thumbArt,
-  collectibles: thumbCollectibles,
-  luxury_assets: thumbLuxuryAssets,
-  entertainment_finance: thumbEntertainmentFinance,
-  insurance_investments: thumbInsuranceInvestments,
-  sports_investments: thumbSportsInvestments,
-};
 
 interface OpportunityProduct {
   id: string;
@@ -153,7 +104,7 @@ export default function OpportunityIntelligence() {
   const [sortBy, setSortBy] = useState("newest");
   const [priceFilter, setPriceFilter] = useState<"all" | "listed" | "valued">("all");
   const [freshness, setFreshness] = useState<"all" | "7" | "30">("all");
-  const [viewMode, setViewMode] = useState<"grid" | "list" | "showcase" | "map">("grid");
+  const [viewMode, setViewMode] = useState<"grid" | "list" | "carousel" | "map">("carousel");
   const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
   const [advancedFilters, setAdvancedFilters] = useState<FilterState>({
     geography: "all", ticketMin: "", ticketMax: "", expectedReturn: "all", riskRating: "all", dealStage: "all"
@@ -354,10 +305,12 @@ export default function OpportunityIntelligence() {
 
   
 
-  // With every category showing, the grid puts deals under a heading for each one.
+  const categoryLabel = (key: string) => categoryConfig[key as keyof typeof categoryConfig]?.label ?? key.replace(/_/g, " ").replace(/^uk\b/, "UK").replace(/^./, (c) => c.toUpperCase());
+
+  // With every category showing, deals go under a heading for each one.
   const groups = activeCategory === "all"
     ? [...new Set([...Object.keys(categoryConfig), ...filteredOpportunities.map((o) => o.category)])]
-        .map((key) => ({ key, label: categoryConfig[key as keyof typeof categoryConfig]?.label ?? key.replace(/_/g, " ").replace(/^uk\b/, "UK").replace(/^./, (c) => c.toUpperCase()), deals: filteredOpportunities.filter((o) => o.category === key) }))
+        .map((key) => ({ key, label: categoryLabel(key), deals: filteredOpportunities.filter((o) => o.category === key) }))
         .filter((g) => g.deals.length > 0)
     : null;
 
@@ -398,7 +351,7 @@ export default function OpportunityIntelligence() {
               </Select>
               <div className="inline-flex items-center gap-1 rounded-md border border-border bg-muted p-1">
                 {[
-                  { value: "showcase", icon: Presentation, label: "Showcase" },
+                  { value: "carousel", icon: Presentation, label: "One at a time" },
                   { value: "grid", icon: LayoutGrid, label: "Grid" },
                   { value: "list", icon: List, label: "List" },
                   { value: "map", icon: Globe, label: "Map" },
@@ -410,6 +363,8 @@ export default function OpportunityIntelligence() {
                     size="icon"
                     className="h-9 w-9"
                     aria-label={label}
+                    title={label}
+                    aria-pressed={viewMode === value}
                     onClick={() => setViewMode(value as typeof viewMode)}
                   >
                     <Icon className="h-4 w-4" />
@@ -455,17 +410,15 @@ export default function OpportunityIntelligence() {
                   </Card>
                 ) : viewMode === "map" ? (
                   <OpportunityWorldMap opportunities={filteredOpportunities} />
-                ) : viewMode === "showcase" ? (
-                  <OpportunityShowcase opportunities={filteredOpportunities} categoryConfig={categoryConfig} detailBasePath={detailBasePath} />
-                ) : viewMode === "grid" && groups ? (
-                  <div className="space-y-10">
-                    {groups.map((g) => (
+                ) : viewMode === "carousel" || (viewMode === "grid" && groups) ? (
+                  <div className="space-y-12">
+                    {(groups ?? [{ key: activeCategory, label: categoryLabel(activeCategory), deals: filteredOpportunities }]).map((g) => (
                       <section key={g.key} aria-labelledby={`cat-${g.key}`}>
-                        <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-border pb-3">
-                          <h2 id={`cat-${g.key}`} className="text-xl font-semibold tracking-tight">{g.label} <span className="ml-1 text-sm font-normal text-muted-foreground">{g.deals.length}</span></h2>
-                          {g.deals.length > 3 && <Button variant="link" size="sm" className="h-auto shrink-0 p-0" aria-label={`View all ${g.deals.length} in ${g.label}`} onClick={() => { setActiveCategory(g.key); window.scrollTo({ top: 0 }); }}>View all <ChevronRight className="h-4 w-4" /></Button>}
-                        </div>
-                        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">{g.deals.slice(0, 3).map((opp) => <OpportunityCard key={opp.id} opportunity={opp} />)}</div>
+                        <CategoryHeader id={`cat-${g.key}`} category={g.key} label={g.label} count={g.deals.length} attached={viewMode === "carousel"}
+                          onViewAll={groups && g.deals.length > 3 ? () => { setActiveCategory(g.key); if (viewMode === "carousel") setViewMode("grid"); window.scrollTo({ top: 0 }); } : undefined} />
+                        {viewMode === "carousel"
+                          ? <OpportunityCarousel key={g.deals[0].id} items={g.deals} label={g.label} actionLabel="View details" onOpen={handleOpportunityClick} />
+                          : <div className="mt-5 grid gap-6 md:grid-cols-2 lg:grid-cols-3">{g.deals.slice(0, 3).map((opp) => <OpportunityCard key={opp.id} opportunity={opp} />)}</div>}
                       </section>
                     ))}
                   </div>
