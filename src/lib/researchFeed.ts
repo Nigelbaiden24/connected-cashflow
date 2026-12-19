@@ -4,6 +4,7 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { applyPaywall, resolveViewer } from "@/lib/researchAccess";
+import { selectLibrary } from "../../supabase/functions/_shared/reportLibrary";
 
 export type ResearchAsset = "stock" | "crypto";
 
@@ -34,7 +35,7 @@ export interface PromotedReport {
 }
 
 const LIST_LIMIT = 500;
-const CACHE_PREFIX = "fp_research_list_v2:";
+const CACHE_PREFIX = "fp_research_list_v3:";
 
 // Cached lists belong to whoever was signed in: drop them when that changes.
 let cachedFor: string | null | undefined;
@@ -78,7 +79,9 @@ export async function fetchResearchList(asset: ResearchAsset): Promise<PromotedR
   });
   if (error) throw error;
   const viewer = await resolveViewer(data?.viewer);
-  const reports = applyPaywall(((data?.reports ?? []) as PromotedReport[]).filter((r) => r.asset_type === asset), viewer);
+  const list = ((data?.reports ?? []) as PromotedReport[]).filter((r) => r.asset_type === asset);
+  // The API sends the chosen reports. Until that version is live, the same rule is applied here.
+  const reports = applyPaywall(data?.curated ? list : selectLibrary(list), viewer);
   writeCache(asset, reports);
   return reports;
 }

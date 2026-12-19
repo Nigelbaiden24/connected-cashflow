@@ -20,6 +20,7 @@ const PAGES: Record<Area, { title: string; path: string; keywords: string }[]> =
     { title: "Research", path: "/investor/research", keywords: "reports analysis" },
     { title: "Stock research", path: "/investor/stock-research", keywords: "equities shares" },
     { title: "Crypto research", path: "/investor/crypto-research", keywords: "bitcoin digital assets" },
+    { title: "Premium reports", path: "/investor/premium-reports", keywords: "buy in-depth paid" },
     { title: "Opportunities", path: "/investor/opportunities", keywords: "deals alternatives private" },
     { title: "Stocks & crypto database", path: "/investor/stocks-crypto", keywords: "tickers coins" },
     { title: "Market commentary", path: "/investor/commentary", keywords: "markets news" },

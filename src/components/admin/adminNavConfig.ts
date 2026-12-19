@@ -1,3 +1,4 @@
+import { Gem, Library } from "lucide-react";
 import { Activity, Bell, Bitcoin, Bot, Briefcase, Code2, Gauge, Inbox, LineChart, MessageSquare, MessagesSquare, Newspaper, PackageOpen, Settings, ShoppingBag, Users, type LucideIcon } from "lucide-react";
 
 export interface AdminNavItem { id: string; label: string; icon: LucideIcon }
@@ -13,6 +14,8 @@ export const adminNav: AdminNavGroup[] = [
   { label: "Research", icon: LineChart, items: [
     { id: "stock-report-scraper", label: "Stock reports", icon: LineChart },
     { id: "crypto-report-scraper", label: "Crypto reports", icon: Bitcoin },
+    { id: "report-library", label: "Reports on show", icon: Library },
+    { id: "premium-reports", label: "Premium reports", icon: Gem },
     { id: "market-pulse", label: "Market Pulse", icon: Activity },
     { id: "newsletters", label: "Newsletters", icon: Newspaper },
   ] },

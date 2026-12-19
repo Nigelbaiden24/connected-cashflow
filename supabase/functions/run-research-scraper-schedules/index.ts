@@ -11,6 +11,7 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { runGeneration } from "../_shared/researchReportGenerator.ts";
 import { autoScraperEnabled, meteredFetch } from "../_shared/metered.ts";
+import { parseRules, RULES_KEY } from "../_shared/reportLibrary.ts";
 import { identify, internalHeaders } from "../_shared/guard.ts";
 
 const corsHeaders = {
@@ -221,11 +222,25 @@ Deno.serve(async (req) => {
       }
     }
 
+    // A monthly limit for each of stocks and crypto keeps the library to a few good reports. The admin sets it.
+    const { data: config } = await admin.from("platform_config").select("value").eq("key", RULES_KEY).maybeSingle();
+    const monthlyCap = parseRules(config?.value).new_per_month;
+    const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString();
+    const monthCounts: Record<string, number> = {};
+    for (const asset of ["stock", "crypto"]) {
+      const { count, error: countError } = await admin.from("generated_research_reports")
+        .select("id", { count: "exact", head: true }).eq("asset_type", asset).gte("created_at", monthStart);
+      if (countError) throw countError;
+      monthCounts[asset] = count ?? 0;
+    }
+
     const dispatched: Array<{ scheduleId: string; topic: string }> = [];
     const now = new Date();
 
     for (const s of items) {
-      const remaining = Math.max(0, DAILY_CAP_PER_ASSET - (todayCounts[s.asset_type] ?? 0));
+      const leftToday = DAILY_CAP_PER_ASSET - (todayCounts[s.asset_type] ?? 0);
+      const leftThisMonth = monthlyCap - (monthCounts[s.asset_type] ?? 0);
+      const remaining = Math.max(0, Math.min(leftToday, leftThisMonth));
       const nextRunAt = new Date(now.getTime() + (s.frequency_hours || 24) * 3600 * 1000).toISOString();
 
       // CRITICAL: advance schedule BEFORE heavy work so a failure can never
@@ -234,7 +249,7 @@ Deno.serve(async (req) => {
         last_run_at: now.toISOString(),
         last_run_status: remaining === 0 ? "skipped_cap" : "dispatched",
         last_run_error: remaining === 0
-          ? `Daily cap of ${DAILY_CAP_PER_ASSET} ${s.asset_type} reports reached`
+          ? leftThisMonth <= 0 ? `Monthly limit of ${monthlyCap} ${s.asset_type} reports reached` : `Daily cap of ${DAILY_CAP_PER_ASSET} ${s.asset_type} reports reached`
           : null,
         next_run_at: nextRunAt,
       }).eq("id", s.id);
@@ -255,12 +270,16 @@ Deno.serve(async (req) => {
         for (const p of picks) {
           await fireChild({ scheduleId: s.id, autopilotTopic: p });
           dispatched.push({ scheduleId: s.id, topic: p.topic });
+          todayCounts[s.asset_type] = (todayCounts[s.asset_type] ?? 0) + 1;
+          monthCounts[s.asset_type] = (monthCounts[s.asset_type] ?? 0) + 1;
           // Tiny stagger so we don't hammer the gateway from one tick.
           await new Promise((r) => setTimeout(r, 150));
         }
       } else {
         await fireChild({ scheduleId: s.id, manualTopic: s.topic });
         dispatched.push({ scheduleId: s.id, topic: s.topic });
+        todayCounts[s.asset_type] = (todayCounts[s.asset_type] ?? 0) + 1;
+        monthCounts[s.asset_type] = (monthCounts[s.asset_type] ?? 0) + 1;
       }
     }
 

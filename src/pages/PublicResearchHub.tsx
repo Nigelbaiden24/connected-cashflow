@@ -10,26 +10,21 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   TrendingUp,
   Coins,
+  Gem,
   ArrowRight,
-  Sparkles,
   Loader2,
   FileText,
-  ShieldCheck,
-  Activity,
-  Gauge,
-  ChevronRight,
   ArrowLeft,
 } from "lucide-react";
-import { Clock as ExClock, Gauge as ExGauge, Scale as ExScale, Download as ExDownload } from "lucide-react";
-import { PageExplainer } from "@/components/home/PageExplainer";
-import { format } from "date-fns";
 import flowpulseLogo from "@/assets/flowpulse-logo.png";
-import { ReportPdfPagePreview } from "@/components/research/ReportPdfPagePreview";
+import { PremiumReports } from "@/components/research/PremiumReports";
+import { ReportList } from "@/components/research/ReportList";
+import { usePremiumReports } from "@/lib/premiumReports";
+import { selectLibrary } from "../../supabase/functions/_shared/reportLibrary";
 import { ResearchAuthDialog } from "@/components/research/ResearchAuthDialog";
 import { ResearchReportReader } from "@/components/research/ResearchReportReader";
 import { HomepageNavLinks } from "@/components/home/HomepageNavLinks";
-import { PaywallCardOverlay, PreviewBar, ReportPaywallDialog, VaultPaywall, type PreviewImage, type Viewer } from "@/components/research/ResearchPaywall";
-import { ReportFrontPage } from "@/components/research/ReportFrontPage";
+import { PreviewBar, ReportPaywallDialog, VaultPaywall, type PreviewImage, type Viewer } from "@/components/research/ResearchPaywall";
 import { applyPaywall, resolveViewer } from "@/lib/researchAccess";
 
 interface PublicResearchPreview {
@@ -53,6 +48,8 @@ interface PublicResearchPreview {
   preview_images?: PreviewImage[];
 }
 
+type Tab = "stock" | "crypto" | "premium";
+
 interface PublicResearchHubProps {
   initialTab?: "stock" | "crypto";
   platformAccess?: boolean;
@@ -67,7 +64,9 @@ export default function PublicResearchHub({ initialTab = "stock", platformAccess
   // Who may read full reports is decided by the server (admins and Investor subscribers).
   const [viewer, setViewer] = useState<Viewer>({ signed_in: false, can_read: false });
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"stock" | "crypto">(initialTab);
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const premium = usePremiumReports(user?.id, !authLoading);
+  const hasPremium = !!premium.data?.reports.length;
   const [authOpen, setAuthOpen] = useState(false);
   const [authRedirect, setAuthRedirect] = useState<string | undefined>();
   const [authReportTitle, setAuthReportTitle] = useState<string | undefined>();
@@ -89,7 +88,7 @@ export default function PublicResearchHub({ initialTab = "stock", platformAccess
       const { data: sessionData } = await supabase.auth.getSession();
       const accessToken = sessionData.session?.access_token;
       const { data, error } = await supabase.functions.invoke("public-research-previews", {
-        body: { asset_types: ["stock", "crypto"], limit: 120 },
+        body: { asset_types: ["stock", "crypto"], limit: 500 },
         headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
       });
       if (!live) return;
@@ -99,7 +98,9 @@ export default function PublicResearchHub({ initialTab = "stock", platformAccess
       } else {
         const v = await resolveViewer(data?.viewer as Viewer | undefined);
         if (!live) return;
-        setReports(applyPaywall((data?.reports ?? []) as PublicResearchPreview[], v));
+        const list = (data?.reports ?? []) as PublicResearchPreview[];
+        // The API sends the chosen reports. Until that version is live, the same rule is applied here.
+        setReports(applyPaywall(data?.curated ? list : selectLibrary(list), v));
         setViewer(v);
       }
       setLoading(false);
@@ -112,7 +113,7 @@ export default function PublicResearchHub({ initialTab = "stock", platformAccess
     if (loading) return;
     const params = new URLSearchParams(location.search);
     const asset = params.get("asset");
-    if (asset === "stock" || asset === "crypto") setTab(asset);
+    if (asset === "stock" || asset === "crypto" || asset === "premium") setTab(asset);
     const id = params.get("id");
     if (!id) return;
     if (canRead) { setPaywallId(null); setReaderReportId(id); setReaderOpen(true); }
@@ -188,65 +189,32 @@ export default function PublicResearchHub({ initialTab = "stock", platformAccess
         </div>
       </header>
 
-      {/* Hero */}
-      <section className="container mx-auto px-4 pt-16 pb-10 text-center">
-        <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-1.5 text-xs text-slate-600 backdrop-blur">
-          <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-          Institutional-grade analyst desk
-        </div>
-        <h1 className="mt-6 text-5xl md:text-6xl font-bold tracking-tight text-slate-900">
-          The FlowPulse <span className="bg-gradient-to-r from-amber-500 to-amber-600 bg-clip-text text-transparent">Research Vault</span>
-        </h1>
-        <p className="text-slate-500 mt-5 max-w-2xl mx-auto text-lg leading-relaxed">
-          Deep-dive equity and digital asset research curated by our analyst desk. Quality, risk, valuation and ESG scored on a 0–5 institutional scale.
-        </p>
-        <div className="mt-8 flex flex-wrap justify-center gap-3 text-xs text-slate-500">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" /> Independent coverage
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5">
-            <Activity className="h-3.5 w-3.5 text-sky-500" /> Updated continuously
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5">
-            <Gauge className="h-3.5 w-3.5 text-amber-500" /> 0–5 conviction scoring
-          </span>
-        </div>
-      </section>
-
-      <PageExplainer
-        eyebrow="What is the Research Vault?"
-        title="In-depth research on the companies and digital assets you're watching"
-        intro={<>
-          <p>Each dossier is a multi-page report from the FlowPulse analyst desk on a single stock or digital asset: what the business or network does, what could drive it, what could go wrong, and what it may be worth.</p>
-          <p>Every report closes with a 0–5 conviction score, so you can see at a glance how strong the case is before reading the detail.</p>
-        </>}
-        points={[
-          { icon: ExClock, title: "Hours of research, read in minutes", text: "The reading, comparing and number-crunching is done for you, then set out clearly page by page." },
-          { icon: ExGauge, title: "A clear conviction score", text: "Quality, risk, valuation and ESG rolled into one 0–5 score, so ideas are easy to compare." },
-          { icon: ExScale, title: "Both sides of the story", text: "Bull and bear cases, catalysts and key risks, with sources you can check yourself." },
-          { icon: ExDownload, title: "Keep it with you", text: "Read on any device, or download a dossier as a branded PDF for later." },
-        ]}
-        note="Research is for information only and is not personal investment advice. The value of investments can fall as well as rise."
-        accent="amber"
-      />
-
       {/* Tabs + Grid */}
-      <section className="container mx-auto px-4 pb-24">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as "stock" | "crypto")} className="w-full">
-          <div className="flex justify-center mb-10">
+      <section className="container mx-auto px-4 pb-24 pt-6">
+        <h1 className="sr-only">Research reports</h1>
+        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="w-full">
+          <div className="flex justify-center mb-6">
             <TabsList className="bg-slate-100 border border-slate-200 backdrop-blur p-1 h-auto">
               <TabsTrigger
                 value="stock"
-                className="data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm text-slate-600 px-6 py-2.5 rounded-md"
+                className="data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm text-slate-600 px-4 py-2.5 rounded-md sm:px-6"
               >
-                <TrendingUp className="h-4 w-4 mr-2" /> Stock Research
+                <TrendingUp className="h-4 w-4 mr-2" /> Stocks
               </TabsTrigger>
               <TabsTrigger
                 value="crypto"
-                className="data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm text-slate-600 px-6 py-2.5 rounded-md"
+                className="data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm text-slate-600 px-4 py-2.5 rounded-md sm:px-6"
               >
-                <Coins className="h-4 w-4 mr-2" /> Crypto Research
+                <Coins className="h-4 w-4 mr-2" /> Crypto
               </TabsTrigger>
+              {(hasPremium || tab === "premium") && (
+                <TabsTrigger
+                  value="premium"
+                  className="data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm text-slate-600 px-4 py-2.5 rounded-md sm:px-6"
+                >
+                  <Gem className="h-4 w-4 mr-2" /> Premium
+                </TabsTrigger>
+              )}
             </TabsList>
           </div>
 
@@ -265,17 +233,7 @@ export default function PublicResearchHub({ initialTab = "stock", platformAccess
                 </Card>
               ) : (
                 <div className="relative">
-                  <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-                    {filtered.map((r) => (
-                      <ReportCard
-                        key={r.id}
-                        report={r}
-                        locked={!canRead}
-                        signedIn={signedIn}
-                        onOpen={() => handleOpen(r)}
-                      />
-                    ))}
-                  </div>
+                  <ReportList reports={filtered} asset={t} locked={!canRead} onOpen={handleOpen} />
 
                   {!canRead && (
                     <VaultPaywall
@@ -289,14 +247,22 @@ export default function PublicResearchHub({ initialTab = "stock", platformAccess
                   )}
                 </div>
               )}
-
-
             </TabsContent>
           ))}
+          <TabsContent value="premium">
+            {hasPremium ? (
+              <PremiumReports data={premium.data!} paidId={new URLSearchParams(location.search).get("paid")} onSignIn={() => openAuth("/research?asset=premium")} onChanged={() => void premium.refetch()} />
+            ) : premium.isPending ? (
+              <Loader2 className="mx-auto my-24 h-8 w-8 animate-spin text-amber-500" />
+            ) : (
+              <p className="py-20 text-center text-slate-500">{premium.isError ? "Premium reports couldn't be loaded. Please try again later." : "There are no premium reports for sale at the moment."}</p>
+            )}
+          </TabsContent>
         </Tabs>
+        <p className="mt-10 text-center text-sm text-slate-500">Research is for information only and is not personal investment advice. The value of investments can fall as well as rise.</p>
       </section>
 
-      {!authLoading && !loading && !canRead && !authOpen && !paywallId && (
+      {!authLoading && !loading && !canRead && !authOpen && !paywallId && tab !== "premium" && (
         <PreviewBar signedIn={signedIn} onSubscribe={subscribe} onSignIn={() => openAuth(undefined, undefined, "signin")} />
       )}
 
@@ -326,72 +292,5 @@ export default function PublicResearchHub({ initialTab = "stock", platformAccess
       />
 
     </div>
-  );
-}
-
-function ReportCard({
-  report,
-  locked,
-  signedIn,
-  onOpen,
-}: {
-  report: PublicResearchPreview;
-  locked: boolean;
-  signedIn: boolean;
-  onOpen: () => void;
-}) {
-  const dateStr = format(new Date(report.report_date ?? report.promoted_at ?? report.created_at), "d MMM yyyy");
-  const isStock = report.asset_type === "stock";
-  const score = typeof report.ai_score === "number" ? report.ai_score : null;
-  const confidenceColor =
-    score !== null && score >= 4 ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-    : score !== null && score >= 3 ? "bg-amber-50 text-amber-700 border-amber-200"
-    : score !== null ? "bg-rose-50 text-rose-700 border-rose-200"
-    : "bg-slate-50 text-slate-600 border-slate-200";
-
-  return (
-    <Card
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } }}
-      aria-label={locked ? `Preview ${report.title} (subscribers only)` : `Read ${report.title}`}
-      className="group relative cursor-pointer overflow-hidden border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-slate-300 hover:shadow-[0_24px_60px_-20px_rgba(15,23,42,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-    >
-      {locked ? (
-        <div className="relative h-[340px] select-none overflow-hidden">
-          <ReportFrontPage report={report} size="card" className="h-full" blurFrom={22} />
-          <PaywallCardOverlay pages={report.page_count} signedIn={signedIn} />
-        </div>
-      ) : (
-        /* Actual generated report page, scaled down */
-        <div className="relative h-80 overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100 p-3">
-          <ReportPdfPagePreview report={report} />
-        </div>
-      )}
-
-      <CardContent className="p-5">
-        <div className="mb-3 flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${isStock ? "border-sky-200 bg-sky-50 text-sky-600" : "border-amber-200 bg-amber-50 text-amber-600"}`}>
-              {isStock ? <TrendingUp className="h-4 w-4" /> : <Coins className="h-4 w-4" />}
-            </div>
-            <div className="min-w-0">
-              <div className="text-[10px] uppercase tracking-widest text-slate-400">
-                {report.asset_type}{report.ticker ? ` · ${report.ticker}` : ""}
-              </div>
-              <h3 className="truncate text-base font-semibold text-slate-900 transition-colors group-hover:text-amber-600">{report.title}</h3>
-            </div>
-          </div>
-          <ChevronRight className="h-4 w-4 text-slate-400 transition-all group-hover:translate-x-0.5 group-hover:text-amber-600" />
-        </div>
-        <div className="flex items-center justify-between border-t border-slate-100 pt-3">
-          <Badge variant="outline" className={`text-[10px] uppercase tracking-wider ${confidenceColor}`}>
-            {score !== null ? `${score.toFixed(1)}/5 conviction` : "Research"}
-          </Badge>
-          <span className="text-[11px] text-slate-400">{dateStr}</span>
-        </div>
-      </CardContent>
-    </Card>
   );
 }

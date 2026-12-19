@@ -53,6 +53,9 @@ serve(async (req) => {
         const session = event.data.object;
         console.log('Checkout session completed:', session.id);
 
+        // One-off payments (premium reports) are recorded by the premium-reports function.
+        if (session.mode !== 'subscription' || !session.subscription) break;
+
         // Get subscription details
         const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
         

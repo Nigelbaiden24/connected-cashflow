@@ -142,6 +142,7 @@ const PaymentSuccess = lazy(() => import("./pages/PaymentSuccess"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 const AdminLogin = lazy(() => import("./pages/AdminLogin"));
 const Install = lazy(() => import("./pages/Install"));
+const PremiumReportsPage = lazy(() => import("./pages/investor/PremiumReportsPage"));
 const PublicReports = lazy(() => import("./pages/PublicReports"));
 const ReportDetail = lazy(() => import("./pages/ReportDetail"));
 const OrganisationSettings = lazy(() => import("./pages/OrganisationSettings"));
@@ -376,6 +377,7 @@ const App = () => {
               {/* ============ INVESTOR LAYOUT (persistent) ============ */}
               <Route element={investorLayoutElement}>
                 <Route path="/investor/research" element={<Suspense fallback={<PageLoader />}><ResearchReportsPage /></Suspense>} />
+                <Route path="/investor/premium-reports" element={<Suspense fallback={<PageLoader />}><PremiumReportsPage /></Suspense>} />
                 <Route path="/investor/stock-research" element={<Suspense fallback={<PageLoader />}><ResearchReportsPage lockAssetType="stock" title="Stock Research Reports" description="Full equity research reports for signed-in FlowPulse Investor users" /></Suspense>} />
                 <Route path="/investor/crypto-research" element={<Suspense fallback={<PageLoader />}><ResearchReportsPage lockAssetType="crypto" title="Crypto Research Reports" description="Full digital asset research reports for signed-in FlowPulse Investor users" /></Suspense>} />
                 <Route path="/investor/dashboard" element={<Suspense fallback={<PageLoader />}><InvestorDashboard /></Suspense>} />

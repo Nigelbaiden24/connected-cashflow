@@ -4,6 +4,7 @@
 // (title, ticker, conviction, tags), a one-sentence teaser and pre-blurred
 // page screenshots, so the paywall can show enough to interest them.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { parseRules, RULES_KEY, selectLibrary } from "../_shared/reportLibrary.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -28,7 +29,6 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const requestedTypes = Array.isArray(body.asset_types) ? body.asset_types : ["stock", "crypto"];
     const assetTypes = requestedTypes.filter((type: unknown) => type === "stock" || type === "crypto");
-    // Lists are light (no page bodies), so the full archive can be returned.
     const limit = Math.min(Math.max(Number(body.limit) || 60, 1), 500);
     const includeFullReports = body.include_full === true;
 
@@ -78,6 +78,16 @@ Deno.serve(async (req) => {
       return json({ report, viewer });
     }
 
+    // Choose what is on show first, from the light columns only. The rest stay published but off the list.
+    const [{ data: config }, { data: everything, error: poolError }] = await Promise.all([
+      admin.from("platform_config").select("value").eq("key", RULES_KEY).maybeSingle(),
+      admin.from("generated_research_reports").select("id, asset_type, title, ticker, ai_score, ai_tags, report_date, promoted_at, created_at")
+        .eq("status", "promoted").in("asset_type", assetTypes.length ? assetTypes : ["stock", "crypto"])
+        .order("promoted_at", { ascending: false, nullsFirst: false }).limit(1000),
+    ]);
+    if (poolError) throw poolError;
+    const onShow = selectLibrary((everything ?? []) as any[], parseRules(config?.value)).map((r) => r.id).slice(0, limit);
+
     // Subscribers get the first page (and full reports on request);
     // everyone else gets the paywall screenshots instead.
     const baseCols = "id, asset_type, title, slug, ticker, excerpt, ai_score, ai_tags, reading_time_minutes, author_name, page_count, report_date, promoted_at, created_at";
@@ -85,9 +95,7 @@ Deno.serve(async (req) => {
       .from("generated_research_reports")
       .select(cols)
       .eq("status", "promoted")
-      .in("asset_type", assetTypes.length ? assetTypes : ["stock", "crypto"])
-      .order("promoted_at", { ascending: false, nullsFirst: false })
-      .limit(limit);
+      .in("id", onShow);
 
     const viewer = await viewerCheck;
     const canRead = viewer.can_read;
@@ -100,7 +108,8 @@ Deno.serve(async (req) => {
     if (error && /preview_images/.test(error.message)) ({ data, error } = await query(listSelect.replace(", preview_images", "")));
     if (error) throw error;
 
-    const reports = (data ?? []).map((report: any) => {
+    const place = new Map(onShow.map((id, i) => [id, i]));
+    const reports = (data ?? []).sort((a: any, b: any) => place.get(a.id)! - place.get(b.id)!).map((report: any) => {
       const pages = Array.isArray(report.pages) ? report.pages : [];
       const firstPage = report.first_page ?? pages[0] ?? {};
       return {
@@ -130,7 +139,7 @@ Deno.serve(async (req) => {
       };
     });
 
-    return json({ reports, viewer });
+    return json({ reports, viewer, curated: true });
   } catch (error) {
     console.error("public-research-previews error:", error);
     return json({ error: (error as Error).message }, 500);
