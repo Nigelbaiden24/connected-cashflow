@@ -66,10 +66,10 @@ export default function AdminLogin() {
   return (
     <main className="grid min-h-screen place-items-center bg-[hsl(var(--chrome))] p-4">
       <div className="w-full max-w-sm rounded-2xl bg-card p-6 text-card-foreground shadow-xl sm:p-8">
-        <div className="flex items-center gap-3">
+        <button type="button" onClick={() => navigate("/")} className="flex items-center gap-3 rounded-lg text-left" aria-label="FlowPulse home">
           <img src={flowpulseLogo} alt="" className="h-10 w-10 rounded-lg object-contain" />
           <span className="leading-tight"><span className="block font-bold">FlowPulse</span><span className="block text-xs text-muted-foreground">by {PARENT_BRAND}</span></span>
-        </div>
+        </button>
         <h1 className="mt-7 text-2xl font-bold tracking-tight">Sign in to admin</h1>
         <form onSubmit={handleLogin} className="mt-5 space-y-4">
           <div className="space-y-1.5">

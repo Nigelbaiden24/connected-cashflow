@@ -1,4 +1,4 @@
-import { Activity, Bell, Bitcoin, Bot, Briefcase, Code2, Gauge, Inbox, LineChart, MessageSquare, Newspaper, PackageOpen, Settings, ShoppingBag, Users, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Bitcoin, Bot, Briefcase, Code2, Gauge, Inbox, LineChart, MessageSquare, MessagesSquare, Newspaper, PackageOpen, Settings, ShoppingBag, Users, type LucideIcon } from "lucide-react";
 
 export interface AdminNavItem { id: string; label: string; icon: LucideIcon }
 export interface AdminNavGroup { label: string; icon: LucideIcon; items: AdminNavItem[] }
@@ -18,6 +18,7 @@ export const adminNav: AdminNavGroup[] = [
   ] },
   { label: "People", icon: Users, items: [
     { id: "users", label: "Users", icon: Users },
+    { id: "site-chats", label: "Website chats", icon: MessagesSquare },
     { id: "enquiries", label: "Enquiries", icon: Inbox },
     { id: "demo-requests", label: "Demo requests", icon: MessageSquare },
     { id: "portfolio-reviews", label: "Portfolio reviews", icon: Briefcase },

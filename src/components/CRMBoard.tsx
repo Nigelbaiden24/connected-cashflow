@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useLocation } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Plus, MoreVertical, Trash2, Edit2, GripVertical, Filter, Download, Upload, Search, CheckSquare, Columns, Minimize2, Maximize2, Brain, ChevronLeft, ChevronRight, LayoutGrid, Table2, ChevronDown, ChevronUp } from "lucide-react";
+import { Plus, MoreVertical, Trash2, Edit2, GripVertical, ExternalLink, Filter, Download, Upload, Search, CheckSquare, Columns, Minimize2, Maximize2, Brain, ChevronLeft, ChevronRight, LayoutGrid, Table2, ChevronDown, ChevronUp } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { toast } from "sonner";
@@ -43,6 +43,7 @@ interface CRMBoardProps {
 }
 
 export const CRMBoard = ({ initialStage }: CRMBoardProps = {}) => {
+  const navigate = useNavigate();
   const location = useLocation();
   const isBusiness = location.pathname.startsWith('/business');
   const [contacts, setContacts] = useState<any[]>([]);
@@ -1345,7 +1346,8 @@ export const CRMBoard = ({ initialStage }: CRMBoardProps = {}) => {
                       </div>
                     </td>
                     <td
-                      className={compactView ? "p-2" : "p-4"}
+                      className={compactView ? "p-2 cursor-pointer" : "p-4 cursor-pointer"}
+                      onClick={() => navigate(isBusiness ? `/business/crm/${contact.id}` : `/finance-crm/${contact.id}`)}
                     >
                       <div className="flex items-center gap-2">
                         <div className={compactView ? "w-2 h-2 rounded-full ring-2 ring-background" : `w-2.5 h-2.5 rounded-full ring-2 ring-background ${getPriorityColor(contact.priority)}`} style={compactView ? {backgroundColor: `var(--priority-${contact.priority})`} : undefined} />
@@ -1588,6 +1590,11 @@ export const CRMBoard = ({ initialStage }: CRMBoardProps = {}) => {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-48">
+                          <DropdownMenuItem onClick={() => navigate(`/crm/${contact.id}`)} className="cursor-pointer">
+                            <ExternalLink className="h-4 w-4 mr-2" />
+                            View Details
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
                           <DropdownMenuItem
                             onClick={() => deleteContact(contact.id)}
                             className="text-destructive cursor-pointer"
@@ -1759,7 +1766,8 @@ export const CRMBoard = ({ initialStage }: CRMBoardProps = {}) => {
           {paginatedContacts.map((contact) => (
             <div
               key={contact.id} 
-              className="crm-contact-card rounded-2xl group"
+              className="crm-contact-card rounded-2xl cursor-pointer group"
+              onClick={() => navigate(isBusiness ? `/business/crm/${contact.id}` : `/finance-crm/${contact.id}`)}
             >
               <div className={`h-1.5 rounded-t-2xl bg-gradient-to-r ${
                 contact.priority === 'high' ? 'from-destructive via-destructive/80 to-warning' :
@@ -1792,6 +1800,14 @@ export const CRMBoard = ({ initialStage }: CRMBoardProps = {}) => {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-48">
+                        <DropdownMenuItem onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(isBusiness ? `/business/crm/${contact.id}` : `/finance-crm/${contact.id}`);
+                        }} className="cursor-pointer">
+                          <ExternalLink className="h-4 w-4 mr-2" />
+                          View Details
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
                         <DropdownMenuItem
                           onClick={(e) => {
                             e.stopPropagation();

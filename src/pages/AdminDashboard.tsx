@@ -27,6 +27,7 @@ import { DemoRequests } from "@/components/admin/DemoRequests";
 import { AdminReportUpload } from "@/components/reports/AdminReportUpload";
 import { PurchasableReportUpload } from "@/components/admin/PurchasableReportUpload";
 import { SellerSubmissions } from "@/components/admin/SellerSubmissions";
+import { SiteChats } from "@/components/admin/SiteChats";
 import { PlatformEnquiries } from "@/components/admin/PlatformEnquiries";
 import { InsightsAccessRequests } from "@/components/admin/InsightsAccessRequests";
 import { OpportunityUpload } from "@/components/admin/OpportunityUpload";
@@ -785,6 +786,7 @@ export default function AdminDashboard() {
           
           {activeTab === 'enquiries' && <PlatformEnquiries />}
           {activeTab === 'seller-submissions' && <SellerSubmissions />}
+          {activeTab === 'site-chats' && <SiteChats />}
 
           {activeTab === 'insights-requests' && <InsightsAccessRequests />}
           

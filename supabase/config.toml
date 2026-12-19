@@ -228,3 +228,6 @@ verify_jwt = false
 
 [functions.seller-submission]
 verify_jwt = false
+
+[functions.sb-concierge]
+verify_jwt = false

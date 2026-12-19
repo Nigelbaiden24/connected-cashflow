@@ -21,14 +21,14 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       includeAssets: ['flowpulse-logo.png', 'robots.txt'],
       manifest: {
-        name: 'FlowPulse admin',
+        name: 'FlowPulse by Stanford Berkswell',
         short_name: 'FlowPulse',
-        description: 'The FlowPulse admin, for its owner.',
+        description: 'Research reports, market intelligence and alternative asset opportunities. Information only, not financial advice.',
         theme_color: '#1a1f2e',
         background_color: '#0a0f1e',
         display: 'standalone',
         scope: '/',
-        start_url: '/admin',
+        start_url: '/',
         orientation: 'any',
         categories: ['business', 'finance', 'productivity'],
         prefer_related_applications: false,
@@ -70,6 +70,26 @@ export default defineConfig(({ mode }) => ({
             sizes: '540x720',
             type: 'image/png',
             form_factor: 'narrow'
+          }
+        ],
+        shortcuts: [
+          {
+            name: 'Finance Dashboard',
+            short_name: 'Finance',
+            url: '/dashboard',
+            icons: [{ src: '/flowpulse-logo.png', sizes: '192x192' }]
+          },
+          {
+            name: 'Business Dashboard',
+            short_name: 'Business',
+            url: '/business/dashboard',
+            icons: [{ src: '/flowpulse-logo.png', sizes: '192x192' }]
+          },
+          {
+            name: 'Investor Portal',
+            short_name: 'Investor',
+            url: '/investor/dashboard',
+            icons: [{ src: '/flowpulse-logo.png', sizes: '192x192' }]
           }
         ]
       },
