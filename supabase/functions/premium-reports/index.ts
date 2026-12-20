@@ -3,7 +3,7 @@ import Stripe from "https://esm.sh/stripe@18.5.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { handlePremium } from "../_shared/premiumReports.ts";
 
-const SITE = "https://connected-cashflow.lovable.app";
+const SITE = "https://stanfordberkswell.co.uk/flowpulse";
 const ALLOWED = /^https:\/\/([a-z0-9-]+\.)*(lovable\.app|lovableproject\.com|stanfordberkswell\.co\.uk)$/;
 
 Deno.serve((req) => handlePremium(req, {

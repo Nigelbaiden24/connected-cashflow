@@ -359,7 +359,7 @@ async function inviteUser(supabase: any, body: InviteRequest, invitedBy: string)
             </div>
 
             <div style="text-align: center; margin: 30px 0;">
-              <a href="https://connected-cashflow.lovable.app/auth" 
+              <a href="https://stanfordberkswell.co.uk/flowpulse/login-investor" 
                  style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: white; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px;">
                 Login to FlowPulse →
               </a>
