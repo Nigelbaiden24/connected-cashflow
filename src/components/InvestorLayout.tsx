@@ -1,6 +1,6 @@
 import { BRAND_FULL } from "@/lib/brand";
 import { Fragment, ReactNode, useState, memo } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet } from "react-router-dom";
 import { InvestorSidebar } from "./InvestorSidebar";
 import { SidebarProvider } from "./ui/sidebar";
 import { MobileHeader, MobileBottomNav } from "./mobile";
@@ -37,13 +37,11 @@ export const InvestorLayout = memo(function InvestorLayout({ children, userEmail
   const [searchOpen, setSearchOpen] = useState(false);
   const { profile } = useUserProfile();
   useRememberAppPath();
-  const location = useLocation();
-  const hideSidebar = location.pathname === "/investor/opportunities";
 
   return (
     <SidebarProvider defaultOpen={true}>
       <div className="flex min-h-screen w-full investor-theme">
-        {!hideSidebar && <InvestorSidebar userEmail={userEmail} onLogout={onLogout} />}
+        <InvestorSidebar userEmail={userEmail} onLogout={onLogout} />
         <div className="flex-1 flex flex-col min-w-0">
           {/* Enterprise Mobile Header */}
           <MobileHeader
@@ -67,7 +65,7 @@ export const InvestorLayout = memo(function InvestorLayout({ children, userEmail
             <main className="flex-1 min-w-0 sidebar-layout-main pb-20 md:pb-10">
               <PullToRefresh>{(refreshKey) => <Fragment key={refreshKey}>{children || <Outlet />}</Fragment>}</PullToRefresh>
             </main>
-            {!hideSidebar && <MarketPulseSidebar />}
+            <MarketPulseSidebar />
           </div>
           <MarketTicker />
           <PushPermissionPrompt />

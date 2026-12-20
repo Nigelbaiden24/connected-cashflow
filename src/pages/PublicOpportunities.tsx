@@ -1,6 +1,6 @@
 import { BrandName } from "@/components/brand/BrandName";
-import { useEffect, useMemo, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { OpportunityPrice, priceInfo, priceText } from "@/components/opportunities/OpportunityPrice";
@@ -23,6 +23,8 @@ import {
   SlidersHorizontal,
   GalleryHorizontal,
   LayoutGrid,
+  Globe,
+  Gem,
 } from "lucide-react";
 import { Layers as ExLayers, Scale as ExScale, Gauge as ExGauge, ExternalLink as ExLink } from "lucide-react";
 import { CategoryHeader } from "@/components/opportunities/CategoryHeader";
@@ -30,6 +32,11 @@ import { OpportunityCarousel } from "@/components/opportunities/OpportunityCarou
 import { categoryLook } from "@/lib/opportunityCategories";
 import { PageExplainer } from "@/components/home/PageExplainer";
 import { ResearchAuthDialog } from "@/components/research/ResearchAuthDialog";
+import { PremiumReports } from "@/components/research/PremiumReports";
+import { usePremiumReports } from "@/lib/premiumReports";
+
+// The map is only fetched when someone opens it.
+const OpportunityWorldMap = lazy(() => import("@/components/opportunities/OpportunityWorldMap").then((m) => ({ default: m.OpportunityWorldMap })));
 
 interface OpportunityPreview {
   id: string;
@@ -127,21 +134,37 @@ const labelOf = (c: string) => { const t = CATEGORY_LABEL[c] ?? c.replace(/_/g, 
 export default function PublicOpportunities() {
   const { user, loading: authLoading } = useAuth();
   const isAuthed = !!user;
+  const navigate = useNavigate();
 
   const [items, setItems] = useState<OpportunityPreview[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [subCategory, setSubCategory] = useState<string>("all");
   const [query, setQuery] = useState("");
+  // /intelligence?category=land opens on that category. The Products page on Stanford Berkswell links this way.
+  const [params, setParams] = useSearchParams(), asked = params.get("category") ?? "";
+  useEffect(() => { setActiveCategory(LIVE_CATEGORIES.includes(asked) ? asked : "all"); setSubCategory("all"); }, [asked]);
   const [region, setRegion] = useState("all");
   const [priceBand, setPriceBand] = useState("all");
   const [priceType, setPriceType] = useState<"all" | "listed">("all");
   const [conviction, setConviction] = useState("all");
   const [sort, setSort] = useState("newest");
-  const [view, setView] = useState<"carousel" | "grid">("carousel");
+  const [view, setView] = useState<"carousel" | "grid" | "globe">("carousel");
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signup");
   const [authTitle, setAuthTitle] = useState<string | undefined>();
+  const [authReturn, setAuthReturn] = useState("/intelligence");
+  const premium = usePremiumReports(user?.id, !authLoading);
+  // /intelligence?show=premium opens the premium reports.
+  const showPremium = params.get("show") === "premium";
+  const show = (what: "deals" | "premium") => setParams(what === "premium" ? { show: "premium" } : {}, { replace: true });
+  // Someone opened a link to one deal without being signed in.
+  const askedDeal = params.get("deal");
+  useEffect(() => {
+    if (!askedDeal || authLoading) return;
+    if (isAuthed) navigate(`/intelligence/${encodeURIComponent(askedDeal)}`, { replace: true });
+    else openAuth("signin", undefined, `/intelligence/${encodeURIComponent(askedDeal)}`);
+  }, [askedDeal, authLoading, isAuthed]);
 
   useEffect(() => {
     (async () => {
@@ -213,18 +236,17 @@ export default function PublicOpportunities() {
   const openCategory = (c: string) => { pickCategory(c); setView("grid"); window.scrollTo({ top: 0 }); };
   const activeLabel = activeCategory === "all" ? "" : CATEGORY_LABEL[activeCategory] ?? activeCategory;
 
-  const openAuth = (mode: "signin" | "signup", title?: string) => {
+  const openAuth = (mode: "signin" | "signup", title?: string, back = "/intelligence") => {
+    setAuthReturn(back);
     setAuthMode(mode);
     setAuthTitle(title);
     setAuthOpen(true);
   };
 
   const handleOpen = (o: OpportunityPreview) => {
-    openAuth("signup", o.title);
+    if (isAuthed) navigate(`/intelligence/${o.id}`);
+    else openAuth("signup", o.title, `/intelligence/${o.id}`);
   };
-
-  // Signed-in members get the full version of this page.
-  if (isAuthed) return <Navigate to="/investor/opportunities" replace />;
 
   return (
     <div className="min-h-screen bg-white text-slate-900 selection:bg-indigo-400/30">
@@ -237,6 +259,30 @@ export default function PublicOpportunities() {
       {/* Filters + Grid */}
       <section className="container mx-auto px-4 pb-16 pt-4 md:pt-6">
         <h1 className="sr-only">Opportunities</h1>
+
+        <div role="group" aria-label="Section" className="mb-5 grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-slate-100 p-1 sm:inline-grid">
+          {([["deals", "Opportunities", LayoutGrid], ["premium", "Premium reports", Gem]] as const).map(([key, name, Icon]) => {
+            const on = showPremium === (key === "premium");
+            return (
+              <button key={key} type="button" aria-pressed={on} onClick={() => show(key)}
+                className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${on ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}>
+                <Icon className="h-4 w-4" /> {name}
+              </button>
+            );
+          })}
+        </div>
+
+        {showPremium ? (
+          premium.data?.reports.length ? (
+            <PremiumReports data={premium.data} paidId={params.get("paid")} onSignIn={() => openAuth("signin", undefined, "/intelligence?show=premium")} onChanged={() => void premium.refetch()} />
+          ) : premium.isPending ? (
+            <Loader2 className="mx-auto my-24 h-8 w-8 animate-spin text-amber-500" />
+          ) : premium.isError ? (
+            <p className="py-20 text-center text-slate-500">Premium reports couldn't be loaded. <Button variant="link" onClick={() => void premium.refetch()}>Try again</Button></p>
+          ) : (
+            <p className="py-20 text-center text-slate-500">There are no premium reports for sale at the moment.</p>
+          )
+        ) : (<>
 
         {/* Filter bar */}
         <div className="mb-4 rounded-2xl border border-slate-200 bg-white/90 p-3 shadow-sm backdrop-blur">
@@ -324,7 +370,7 @@ export default function PublicOpportunities() {
             <div className="flex items-center gap-4">
               {filtersOn && <button onClick={clearFilters} className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline"><X className="h-3.5 w-3.5" /> Clear filters</button>}
               <div role="group" aria-label="View" className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
-                {([["carousel", "One at a time", GalleryHorizontal], ["grid", "Grid", LayoutGrid]] as const).map(([v, name, Icon]) => (
+                {([["carousel", "One at a time", GalleryHorizontal], ["grid", "Grid", LayoutGrid], ["globe", "Globe", Globe]] as const).map(([v, name, Icon]) => (
                   <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${view === v ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
                     <Icon className="h-3.5 w-3.5" /> {name}
@@ -361,7 +407,11 @@ export default function PublicOpportunities() {
           </Card>
         ) : (
           <div className="relative">
-            <div className="space-y-12">
+            {view === "globe" ? (
+              <Suspense fallback={<Loader2 className="mx-auto my-24 h-8 w-8 animate-spin text-indigo-500" />}>
+                <OpportunityWorldMap opportunities={filtered} locked={!isAuthed} onOpen={handleOpen} />
+              </Suspense>
+            ) : <div className="space-y-12">
               {(groups ?? ([[activeCategory, filtered]] as [string, OpportunityPreview[]][])).map(([c, deals]) => {
                 const label = labelOf(c), carousel = view === "carousel";
                 return (
@@ -369,18 +419,18 @@ export default function PublicOpportunities() {
                     <CategoryHeader id={`cat-${c}`} category={c} label={label} count={deals.length} attached={carousel}
                       onViewAll={groups && deals.length > PER_GROUP ? () => openCategory(c) : undefined} />
                     {carousel ? (
-                      <OpportunityCarousel key={deals[0].id} items={deals} label={label} locked actionLabel="Sign in to view" onOpen={handleOpen} />
+                      <OpportunityCarousel key={deals[0].id} items={deals} label={label} locked={!isAuthed} actionLabel={isAuthed ? "View deal" : "Sign in to view"} onOpen={handleOpen} />
                     ) : (
                       <div className="mt-5 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-                        {(groups ? deals.slice(0, PER_GROUP) : deals).map((o) => <OpportunityCard key={o.id} item={o} onOpen={() => handleOpen(o)} />)}
+                        {(groups ? deals.slice(0, PER_GROUP) : deals).map((o) => <OpportunityCard key={o.id} item={o} locked={!isAuthed} onOpen={() => handleOpen(o)} />)}
                       </div>
                     )}
                   </section>
                 );
               })}
-            </div>
+            </div>}
 
-            <div className="mt-12 rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 p-8 text-center">
+            {!isAuthed && <div className="mt-12 rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 p-8 text-center">
               <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500/20 to-indigo-600/10 border border-indigo-400/30 mb-4">
                 <Lock className="h-6 w-6 text-indigo-500" />
               </div>
@@ -408,12 +458,13 @@ export default function PublicOpportunities() {
                   Sign in
                 </Button>
               </div>
-            </div>
+            </div>}
           </div>
         )}
+        </>)}
       </section>
 
-      <PageExplainer
+      {!showPremium && <PageExplainer
         eyebrow="What is Opportunity Intelligence?"
         title="Investment opportunities beyond the stock market, in one place"
         intro={<>
@@ -428,12 +479,12 @@ export default function PublicOpportunities() {
         ]}
         note="Opportunities are listed by third parties and are not recommendations. Always carry out your own due diligence; capital is at risk."
         accent="indigo"
-      />
+      />}
 
       <ResearchAuthDialog
         open={authOpen}
         onOpenChange={setAuthOpen}
-        redirectPath="/investor/opportunities"
+        redirectPath={authReturn}
         reportTitle={authTitle}
         initialMode={authMode}
       />
@@ -441,7 +492,7 @@ export default function PublicOpportunities() {
   );
 }
 
-function OpportunityCard({ item, onOpen }: { item: OpportunityPreview; onOpen: () => void }) {
+function OpportunityCard({ item, locked, onOpen }: { item: OpportunityPreview; locked: boolean; onOpen: () => void }) {
   const score = typeof item.overall_conviction_score === "number" ? item.overall_conviction_score : null;
   const confidenceColor =
     score !== null && score >= 4
@@ -470,10 +521,10 @@ function OpportunityCard({ item, onOpen }: { item: OpportunityPreview; onOpen: (
         >
           <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-indigo-400/60 to-transparent z-10" />
 
-          {/* Lock overlay covers whole card to enforce paywall */}
+          {/* One button covers the whole card */}
           <button
             type="button"
-            aria-label={`Sign in or create account to view ${item.title}`}
+            aria-label={locked ? `Sign in or create account to view ${item.title}` : `View ${item.title}`}
             className="absolute inset-0 z-30 cursor-pointer bg-transparent"
             onClick={(e) => {
               e.preventDefault();
@@ -488,7 +539,7 @@ function OpportunityCard({ item, onOpen }: { item: OpportunityPreview; onOpen: (
               <img
                 src={item.thumbnail_url}
                 alt={item.title}
-                className="h-full w-full object-cover blur-md scale-110"
+                className={`h-full w-full object-cover ${locked ? "scale-110 blur-md" : ""}`}
                 loading="lazy"
               />
             ) : (
@@ -496,11 +547,11 @@ function OpportunityCard({ item, onOpen }: { item: OpportunityPreview; onOpen: (
                 <Building2 className="h-10 w-10" />
               </div>
             )}
-            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-900/30 backdrop-blur-[2px]">
+            {locked && <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-900/30 backdrop-blur-[2px]">
               <div className="flex items-center gap-2 rounded-full border border-indigo-300/40 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-indigo-200 backdrop-blur-sm">
                 <Lock className="h-3.5 w-3.5" /> Sign in to view
               </div>
-            </div>
+            </div>}
             {item.featured && (
               <Badge className="absolute top-3 left-3 z-20 bg-indigo-600 text-white border-0">Featured</Badge>
             )}

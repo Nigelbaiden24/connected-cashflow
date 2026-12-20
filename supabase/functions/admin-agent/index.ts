@@ -18,7 +18,7 @@ const corsHeaders = {
 };
 
 const AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
-const MAX_STEPS = 6, EXPERT_STEPS = 16, EXPERT_MS = 270_000;
+const MAX_STEPS = 6, EXPERT_STEPS = 16, EXPERT_MS = 270_000, ANALYSE_MS = 200_000;
 // The investment expert gets only the platform tools it needs, so each step sends fewer tokens.
 const EXPERT_SHARES = new Set(["query_table", "count_rows", "open_admin_tab", "set_sourcing_site", "approve_pending_item", "reject_pending_item", "update_record"]);
 
@@ -489,8 +489,13 @@ Deno.serve(async (req) => {
             result = { status: "awaiting_admin_confirmation", proposal_id: id, note: "Not executed yet. The admin sees a Confirm card." };
           } else {
             activity.push(name); steps_done.push(stepLabel(name, args)); await save({ progress: steps_done.slice(-40) });
-            if (EXPERT_NAMES.has(name) || ["assess_deal", "find_platforms", "find_price"].includes(name)) researched = true;
+            if (EXPERT_NAMES.has(name) || ["assess_deal", "find_platforms", "find_price", "analyse_strategy"].includes(name)) researched = true;
             try { result = DESK_NAMES.has(name) ? await desk.run(name, args) : EXPERT_NAMES.has(name) ? await session.run(name, args) : await runRead(sb, name, args); } catch (e) { result = { error: (e as Error).message }; }
+            // A deal the agent saves is analysed there and then, so the answer can explain how it would make a return.
+            if (name === "save_deal" && result?.opportunity_id && !result.already_saved) {
+              if (Date.now() - started > ANALYSE_MS) result.strategy = "Not analysed yet: time is short. Say that Analyse on the deal does it.";
+              else { steps_done.push(stepLabel("analyse_strategy", {})); await save({ progress: steps_done.slice(-40) }); result.strategy = await desk.strategy({ deal_id: result.opportunity_id }).catch((e: Error) => ({ error: e.message })); }
+            }
             if (result?.error) steps_done[steps_done.length - 1] += ": not available";
             if (result?.started) folders.push(result);
             if (result?.scan) scans.push(result.scan);

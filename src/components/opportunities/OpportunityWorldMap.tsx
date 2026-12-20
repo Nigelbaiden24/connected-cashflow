@@ -1,64 +1,35 @@
-import { useState, useMemo, useEffect, useRef } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useState, useMemo, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, MapPin, X, SlidersHorizontal, Globe, TrendingUp, PoundSterling, Star, Loader2, Crosshair } from "lucide-react";
+import { Search, MapPin, X, Loader2, Crosshair } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Popup, useMap, CircleMarker } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { priceText, type PricedOpportunity } from "@/components/opportunities/OpportunityPrice";
+import { placeOf } from "@/lib/opportunityPlaces";
 
-interface OpportunityProduct {
+interface OpportunityProduct extends PricedOpportunity {
   id: string;
   title: string;
-  short_description: string;
-  category: string;
-  price: number;
-  price_currency: string;
-  location: string;
-  country: string;
-  city?: string;
-  region?: string;
-  thumbnail_url: string;
-  analyst_rating: string;
-  latitude?: number | null;
-  longitude?: number | null;
+  short_description: string | null;
+  location: string | null;
+  country: string | null;
+  thumbnail_url: string | null;
+  analyst_rating: string | null;
 }
 
-interface OpportunityWorldMapProps {
-  opportunities: OpportunityProduct[];
+interface OpportunityWorldMapProps<T extends OpportunityProduct> {
+  opportunities: T[];
+  onOpen: (opportunity: T) => void;
+  /** Visitors who haven't signed in see blurred pictures. */
+  locked?: boolean;
 }
 
-// Approximate coordinates for fallback geocoding when an opportunity lacks lat/lng
-const COUNTRY_COORDS: Record<string, [number, number]> = {
-  "uk": [54.5, -3], "united kingdom": [54.5, -3], "england": [52.5, -1.5], "scotland": [56.8, -4.2], "wales": [52.4, -3.8],
-  "ireland": [53.4, -8],
-  "france": [46.2, 2.2], "germany": [51.1, 10.4], "spain": [40.4, -3.7], "italy": [42.5, 12.5], "portugal": [39.4, -8.2],
-  "netherlands": [52.1, 5.3], "belgium": [50.5, 4.5], "switzerland": [46.8, 8.2], "austria": [47.5, 14.5],
-  "sweden": [60.1, 18.6], "norway": [60.5, 8.5], "denmark": [56.0, 9.5], "finland": [61.9, 25.7],
-  "poland": [51.9, 19.1], "russia": [61.5, 100],
-  "uae": [23.4, 53.8], "dubai": [25.2, 55.3], "saudi arabia": [23.9, 45.1], "qatar": [25.4, 51.2],
-  "turkey": [38.9, 35.2], "israel": [31.0, 34.9],
-  "egypt": [26.8, 30.8], "morocco": [31.8, -7.1], "south africa": [-30.6, 22.9], "nigeria": [9.1, 8.7], "kenya": [-0.0, 37.9],
-  "india": [20.6, 78.9], "china": [35.9, 104.2], "japan": [36.2, 138.3], "south korea": [35.9, 127.8],
-  "singapore": [1.35, 103.8], "malaysia": [4.2, 101.9], "thailand": [15.9, 100.9], "vietnam": [14.1, 108.3],
-  "indonesia": [-0.8, 113.9], "philippines": [12.9, 121.8], "hong kong": [22.4, 114.1], "taiwan": [23.7, 121.0],
-  "australia": [-25.3, 133.8], "new zealand": [-40.9, 174.9],
-  "usa": [37.1, -95.7], "united states": [37.1, -95.7], "us": [37.1, -95.7], "canada": [56.1, -106.3],
-  "mexico": [23.6, -102.6], "brazil": [-14.2, -51.9], "argentina": [-38.4, -63.6], "chile": [-35.7, -71.5],
-  "colombia": [4.6, -74.3], "peru": [-9.2, -75.0],
-};
-
-const formatPrice = (price: number, currency: string) =>
-  new Intl.NumberFormat("en-GB", { style: "currency", currency: currency || "GBP", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(price);
-
-const ratingColor = (rating: string) => {
-  if (rating === "strong_buy" || rating === "buy") return "text-emerald-400";
-  if (rating === "hold") return "text-amber-400";
-  return "text-red-400";
-};
+const RATING_COLOUR: Record<string, string> = { Gold: "text-amber-600", Silver: "text-slate-500", Bronze: "text-orange-700", Negative: "text-red-600" };
+const ratingColor = (rating: string) => RATING_COLOUR[rating] ?? "text-slate-500";
 
 // Haversine distance in km
 function distanceKm(a: [number, number], b: [number, number]) {
@@ -70,19 +41,6 @@ function distanceKm(a: [number, number], b: [number, number]) {
   const lat2 = toRad(b[0]);
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(x));
-}
-
-function geocodeOpportunity(opp: OpportunityProduct): [number, number] | null {
-  if (opp.latitude && opp.longitude) return [Number(opp.latitude), Number(opp.longitude)];
-  const candidates = [opp.city, opp.country, opp.location, opp.region].filter(Boolean) as string[];
-  for (const c of candidates) {
-    const key = c.toLowerCase().trim();
-    if (COUNTRY_COORDS[key]) return COUNTRY_COORDS[key];
-    for (const k of Object.keys(COUNTRY_COORDS)) {
-      if (key.includes(k)) return COUNTRY_COORDS[k];
-    }
-  }
-  return null;
 }
 
 // Build a custom branded marker icon
@@ -118,17 +76,8 @@ interface GeocodeResult {
   lon: string;
 }
 
-export function OpportunityWorldMap({ opportunities }: OpportunityWorldMapProps) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const basePath = location.pathname.startsWith("/finance") ? "/finance/opportunities" : "/investor/opportunities";
-
-  const [mapSearch, setMapSearch] = useState("");
-  const [distanceFilter, setDistanceFilter] = useState("all");
-  const [categoryFilter, setCategoryFilter] = useState("all");
-  const [priceFilter, setPriceFilter] = useState("all");
-  const [showFilters, setShowFilters] = useState(false);
-
+/** The globe: every deal with a known place, on a satellite map. The page around it does the filtering. */
+export function OpportunityWorldMap<T extends OpportunityProduct>({ opportunities, onOpen, locked }: OpportunityWorldMapProps<T>) {
   // Location search
   const [locationQuery, setLocationQuery] = useState("");
   const [searchedPoint, setSearchedPoint] = useState<[number, number] | null>(null);
@@ -140,29 +89,14 @@ export function OpportunityWorldMap({ opportunities }: OpportunityWorldMapProps)
   // Pre-compute coordinates for each opportunity
   const geocoded = useMemo(() => {
     return opportunities
-      .map(o => ({ opp: o, coords: geocodeOpportunity(o) }))
-      .filter((x): x is { opp: OpportunityProduct; coords: [number, number] } => !!x.coords);
+      .map(opp => { const p = placeOf(opp); return p && { opp, coords: p.point, level: p.level }; })
+      .filter((x): x is NonNullable<typeof x> => !!x);
   }, [opportunities]);
-
-  const filteredGeocoded = useMemo(() => {
-    return geocoded.filter(({ opp }) => {
-      if (mapSearch && !opp.title.toLowerCase().includes(mapSearch.toLowerCase()) && !opp.location?.toLowerCase().includes(mapSearch.toLowerCase())) return false;
-      if (categoryFilter !== "all" && opp.category !== categoryFilter) return false;
-      if (priceFilter === "under100k" && opp.price > 100000) return false;
-      if (priceFilter === "100k-500k" && (opp.price < 100000 || opp.price > 500000)) return false;
-      if (priceFilter === "500k-1m" && (opp.price < 500000 || opp.price > 1000000)) return false;
-      if (priceFilter === "over1m" && opp.price < 1000000) return false;
-      const ukList = ["UK", "United Kingdom", "England", "Scotland", "Wales"];
-      const inUK = ukList.some(c => (opp.country || opp.location || "").toLowerCase().includes(c.toLowerCase()));
-      if (distanceFilter === "local" && !inUK) return false;
-      return true;
-    });
-  }, [geocoded, mapSearch, categoryFilter, priceFilter, distanceFilter]);
 
   // Cluster nearby opportunities into single markers (within ~1.5° lat/lng grid)
   const clustered = useMemo(() => {
-    const groups = new Map<string, { coords: [number, number]; opps: OpportunityProduct[] }>();
-    filteredGeocoded.forEach(({ opp, coords }) => {
+    const groups = new Map<string, { coords: [number, number]; opps: T[] }>();
+    geocoded.forEach(({ opp, coords }) => {
       const key = `${Math.round(coords[0] * 2) / 2}_${Math.round(coords[1] * 2) / 2}`;
       const existing = groups.get(key);
       if (existing) {
@@ -172,22 +106,19 @@ export function OpportunityWorldMap({ opportunities }: OpportunityWorldMapProps)
       }
     });
     return Array.from(groups.values());
-  }, [filteredGeocoded]);
+  }, [geocoded]);
 
   // Nearby opportunities relative to searched point
   const nearbyOpportunities = useMemo(() => {
     if (!searchedPoint) return [];
-    return filteredGeocoded
+    // A distance is only worth giving when the deal names a town.
+    return geocoded
+      .filter(x => x.level === "town")
       .map(({ opp, coords }) => ({ opp, coords, distance: distanceKm(searchedPoint, coords) }))
       .filter(x => x.distance <= radiusKm * 5) // show wider list, sorted
       .sort((a, b) => a.distance - b.distance)
       .slice(0, 30);
-  }, [filteredGeocoded, searchedPoint, radiusKm]);
-
-  const totalFiltered = filteredGeocoded.length;
-  const totalValue = filteredGeocoded.reduce((sum, { opp }) => sum + (opp.price || 0), 0);
-  const categories = [...new Set(opportunities.map(o => o.category))];
-  const activeFilters = [categoryFilter !== "all", priceFilter !== "all", distanceFilter !== "all"].filter(Boolean).length;
+  }, [geocoded, searchedPoint, radiusKm]);
 
   const handleLocationSearch = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -239,26 +170,6 @@ export function OpportunityWorldMap({ opportunities }: OpportunityWorldMapProps)
     <div className="space-y-4">
       <style>{`@keyframes fp-pulse {0%{transform:scale(0.95);opacity:0.7}80%,100%{transform:scale(1.6);opacity:0}}`}</style>
 
-      {/* Stats bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-border/40 bg-gradient-to-br from-card to-card/80 p-3 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-primary/10"><Globe className="h-4 w-4 text-primary" /></div>
-          <div><p className="text-xs text-muted-foreground">Mapped</p><p className="text-lg font-bold">{filteredGeocoded.length}</p></div>
-        </div>
-        <div className="rounded-xl border border-border/40 bg-gradient-to-br from-card to-card/80 p-3 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-chart-1/10"><TrendingUp className="h-4 w-4 text-chart-1" /></div>
-          <div><p className="text-xs text-muted-foreground">Opportunities</p><p className="text-lg font-bold">{totalFiltered}</p></div>
-        </div>
-        <div className="rounded-xl border border-border/40 bg-gradient-to-br from-card to-card/80 p-3 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-chart-2/10"><PoundSterling className="h-4 w-4 text-chart-2" /></div>
-          <div><p className="text-xs text-muted-foreground">Total Value</p><p className="text-lg font-bold">{formatPrice(totalValue, "GBP")}</p></div>
-        </div>
-        <div className="rounded-xl border border-border/40 bg-gradient-to-br from-card to-card/80 p-3 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-amber-500/10"><Star className="h-4 w-4 text-amber-500" /></div>
-          <div><p className="text-xs text-muted-foreground">Categories</p><p className="text-lg font-bold">{categories.length}</p></div>
-        </div>
-      </div>
-
       {/* Location Search Bar */}
       <form onSubmit={handleLocationSearch} className="flex flex-col sm:flex-row gap-2">
         <div className="relative flex-1">
@@ -297,61 +208,8 @@ export function OpportunityWorldMap({ opportunities }: OpportunityWorldMapProps)
       </form>
       {geocodeError && <p className="text-xs text-destructive">{geocodeError}</p>}
 
-      {/* Filter Bar */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Filter opportunities by name…" value={mapSearch} onChange={e => setMapSearch(e.target.value)} className="pl-10 bg-card/50 border-border/40" />
-        </div>
-        <Select value={distanceFilter} onValueChange={setDistanceFilter}>
-          <SelectTrigger className="w-[160px] bg-card/50 border-border/40"><SelectValue placeholder="Region" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Regions</SelectItem>
-            <SelectItem value="local">UK Only</SelectItem>
-          </SelectContent>
-        </Select>
-        <Button variant={showFilters ? "default" : "outline"} size="sm" onClick={() => setShowFilters(!showFilters)} className="gap-1.5 h-10">
-          <SlidersHorizontal className="h-4 w-4" />
-          Filters
-          {activeFilters > 0 && <Badge className="ml-1 h-5 min-w-5 p-0 flex items-center justify-center text-[10px]">{activeFilters}</Badge>}
-        </Button>
-      </div>
-
-      {showFilters && (
-        <Card className="border-border/40 bg-card/50 backdrop-blur-sm">
-          <CardContent className="p-4 flex flex-wrap gap-3 items-end">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">Category</label>
-              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                <SelectTrigger className="w-[160px] h-9"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Categories</SelectItem>
-                  {categories.map(c => <SelectItem key={c} value={c}>{c.replace(/_/g, " ").replace(/\b\w/g, l => l.toUpperCase())}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">Price Range</label>
-              <Select value={priceFilter} onValueChange={setPriceFilter}>
-                <SelectTrigger className="w-[160px] h-9"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Any Price</SelectItem>
-                  <SelectItem value="under100k">Under £100k</SelectItem>
-                  <SelectItem value="100k-500k">£100k – £500k</SelectItem>
-                  <SelectItem value="500k-1m">£500k – £1m</SelectItem>
-                  <SelectItem value="over1m">Over £1m</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <Button variant="ghost" size="sm" onClick={() => { setCategoryFilter("all"); setPriceFilter("all"); setDistanceFilter("all"); setMapSearch(""); }} className="text-xs gap-1">
-              <X className="h-3 w-3" /> Clear All
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
       {/* Interactive Satellite Map */}
-      <Card className="border-border/30 overflow-hidden rounded-2xl shadow-2xl">
+      <Card className="isolate overflow-hidden rounded-2xl border-border/30 shadow-2xl">
         <CardContent className="p-0">
           <div className="relative w-full" style={{ height: "560px" }}>
             <MapContainer
@@ -399,24 +257,24 @@ export function OpportunityWorldMap({ opportunities }: OpportunityWorldMapProps)
                 const color = "#3b82f6";
                 return (
                   <Marker key={idx} position={cluster.coords} icon={buildIcon(color, cluster.opps.length)}>
-                    <Popup minWidth={260} maxWidth={320}>
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
+                    <Popup minWidth={230} maxWidth={260}>
+                      <div className="space-y-2 [&_p]:!m-0">
+                        <div className="flex items-center justify-between gap-2">
                           <p className="font-semibold text-sm">
-                            {cluster.opps[0].country || cluster.opps[0].location}
+                            {cluster.opps[0].location || cluster.opps[0].country}
                           </p>
                           <Badge variant="secondary" className="text-[10px]">{cluster.opps.length} listed</Badge>
                         </div>
                         <div className="max-h-56 overflow-y-auto space-y-1.5">
-                          {cluster.opps.slice(0, 6).map((opp) => (
+                          {cluster.opps.map((opp) => (
                             <button
                               key={opp.id}
-                              onClick={() => navigate(`${basePath}/${opp.id}`)}
+                              onClick={() => onOpen(opp)}
                               className="w-full flex items-start gap-2 p-1.5 hover:bg-muted/40 rounded text-left"
                             >
                               <div className="w-9 h-9 rounded overflow-hidden bg-muted flex-shrink-0">
                                 {opp.thumbnail_url ? (
-                                  <img src={opp.thumbnail_url} alt="" className="w-full h-full object-cover" />
+                                  <img src={opp.thumbnail_url} alt="" className={`w-full h-full object-cover ${locked ? "scale-110 blur-sm" : ""}`} />
                                 ) : (
                                   <div className="w-full h-full flex items-center justify-center text-muted-foreground">
                                     <MapPin className="h-3 w-3" />
@@ -427,7 +285,7 @@ export function OpportunityWorldMap({ opportunities }: OpportunityWorldMapProps)
                                 <p className="text-xs font-semibold line-clamp-1">{opp.title}</p>
                                 <p className="text-[10px] text-muted-foreground line-clamp-1">{opp.short_description}</p>
                                 <div className="flex items-center gap-2 mt-0.5">
-                                  <span className="text-xs font-bold text-primary">{formatPrice(opp.price, opp.price_currency)}</span>
+                                  <span className="text-xs font-bold text-primary">{priceText(opp) ?? "Price not confirmed"}</span>
                                   {opp.analyst_rating && (
                                     <span className={`text-[9px] font-medium ${ratingColor(opp.analyst_rating)}`}>
                                       ★ {opp.analyst_rating.replace(/_/g, " ").toUpperCase()}
@@ -437,9 +295,6 @@ export function OpportunityWorldMap({ opportunities }: OpportunityWorldMapProps)
                               </div>
                             </button>
                           ))}
-                          {cluster.opps.length > 6 && (
-                            <p className="text-[10px] text-center text-muted-foreground pt-1">+{cluster.opps.length - 6} more</p>
-                          )}
                         </div>
                       </div>
                     </Popup>
@@ -447,16 +302,10 @@ export function OpportunityWorldMap({ opportunities }: OpportunityWorldMapProps)
                 );
               })}
             </MapContainer>
-
-            {/* Floating zoom hint */}
-            <div className="absolute bottom-3 left-3 bg-black/60 backdrop-blur-md rounded-lg border border-white/10 px-3 py-1.5 shadow-lg pointer-events-none">
-              <p className="text-[10px] font-medium text-white/80">
-                🛰️ Zoom in for street-level satellite detail
-              </p>
-            </div>
           </div>
         </CardContent>
       </Card>
+      <p className="text-xs text-slate-500">{geocoded.length} of {opportunities.length} deals are on the globe. Where a deal names only a country, its pin sits in the middle of it.</p>
 
       {/* Nearby Opportunities Box */}
       {searchedPoint && (
@@ -470,7 +319,7 @@ export function OpportunityWorldMap({ opportunities }: OpportunityWorldMapProps)
                 </h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   {nearbyOpportunities.length === 0
-                    ? "No opportunities mapped within range. Try widening the radius."
+                    ? "No deals with a named town in range. Try a wider distance."
                     : `${nearbyOpportunities.filter(o => o.distance <= radiusKm).length} within ${radiusKm} km · showing nearest ${nearbyOpportunities.length}`}
                 </p>
               </div>
@@ -481,12 +330,12 @@ export function OpportunityWorldMap({ opportunities }: OpportunityWorldMapProps)
                 {nearbyOpportunities.map(({ opp, distance }) => (
                   <button
                     key={opp.id}
-                    onClick={() => navigate(`${basePath}/${opp.id}`)}
+                    onClick={() => onOpen(opp)}
                     className="flex items-start gap-2.5 p-2.5 rounded-lg border border-border/40 bg-card/60 hover:bg-card hover:border-primary/40 hover:shadow-md transition-all text-left group"
                   >
                     <div className="w-12 h-12 rounded-md overflow-hidden bg-muted flex-shrink-0 ring-1 ring-border/30">
                       {opp.thumbnail_url ? (
-                        <img src={opp.thumbnail_url} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                        <img src={opp.thumbnail_url} alt="" className={`w-full h-full object-cover transition-transform ${locked ? "scale-110 blur-sm" : "group-hover:scale-105"}`} />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center text-muted-foreground">
                           <MapPin className="h-4 w-4" />
@@ -495,9 +344,9 @@ export function OpportunityWorldMap({ opportunities }: OpportunityWorldMapProps)
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-semibold line-clamp-1 group-hover:text-primary transition-colors">{opp.title}</p>
-                      <p className="text-[10px] text-muted-foreground line-clamp-1 mt-0.5">{opp.city || opp.country || opp.location}</p>
+                      <p className="text-[10px] text-muted-foreground line-clamp-1 mt-0.5">{opp.location || opp.country}</p>
                       <div className="flex items-center justify-between mt-1">
-                        <span className="text-xs font-bold text-primary">{formatPrice(opp.price, opp.price_currency)}</span>
+                        <span className="text-xs font-bold text-primary">{priceText(opp) ?? "Price not confirmed"}</span>
                         <Badge variant="outline" className="text-[9px] h-4 px-1.5">
                           {distance < 1 ? "<1 km" : `${Math.round(distance)} km`}
                         </Badge>

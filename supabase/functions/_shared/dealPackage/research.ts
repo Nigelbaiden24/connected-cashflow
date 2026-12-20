@@ -37,7 +37,7 @@ export function figuresPrompt(deal: Deal, pages: SourcePage[]): { role: string; 
     { role: "user", content: `ASSET: ${deal.title} (${human(deal.category)})\n\n<source n="0" title="Deal record">\n${evidenceOf(deal, []).slice(0, 5000)}\n</source>\n${pages.map((p, i) => `<source n="${i + 1}" title="${p.title.replace(/"/g, "'")}"${p.listing ? ' note="the listing for this asset"' : ""}>\n${p.text.slice(0, 7000)}\n</source>`).join("\n")}` }];
 }
 
-const plain = (x: string) => x.normalize("NFKC").toLowerCase().replace(/[’‘]/g, "'").replace(/[*_#`|\\]+/g, " ").replace(/\s+/g, " ").trim();
+export const plain = (x: string) => x.normalize("NFKC").toLowerCase().replace(/[’‘]/g, "'").replace(/[*_#`|\\]+/g, " ").replace(/\s+/g, " ").trim();
 const text = (x: unknown, max = 240) => String(x ?? "").replace(/<[^>]+>/g, " ").replace(/\s*[—―]\s*/g, ", ").replace(/[[\]*_#`]+/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 const YEARS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20, decade: 10 };
 

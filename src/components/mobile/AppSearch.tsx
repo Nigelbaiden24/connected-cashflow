@@ -20,8 +20,6 @@ const PAGES: Record<Area, { title: string; path: string; keywords: string }[]> =
     { title: "Research", path: "/investor/research", keywords: "reports analysis" },
     { title: "Stock research", path: "/investor/stock-research", keywords: "equities shares" },
     { title: "Crypto research", path: "/investor/crypto-research", keywords: "bitcoin digital assets" },
-    { title: "Premium reports", path: "/investor/premium-reports", keywords: "buy in-depth paid" },
-    { title: "Opportunities", path: "/investor/opportunities", keywords: "deals alternatives private" },
     { title: "Stocks & crypto database", path: "/investor/stocks-crypto", keywords: "tickers coins" },
     { title: "Market commentary", path: "/investor/commentary", keywords: "markets news" },
     { title: "Watchlists", path: "/investor/watchlists", keywords: "follow track" },
@@ -41,7 +39,6 @@ const PAGES: Record<Area, { title: string; path: string; keywords: string }[]> =
     { title: "Clients", path: "/clients", keywords: "crm households" },
     { title: "Financial planning", path: "/financial-planning", keywords: "plans cashflow" },
     { title: "Reports", path: "/finance/reports", keywords: "research" },
-    { title: "Opportunities", path: "/finance/opportunities", keywords: "deals" },
     { title: "Fund database", path: "/finance/fund-database", keywords: "etf funds" },
     { title: "Market commentary", path: "/finance/commentary", keywords: "markets news" },
     { title: "AI Analyst", path: "/finance/ai-analyst", keywords: "chat assistant" },
@@ -66,22 +63,14 @@ async function search(area: Area, q: string): Promise<Result[]> {
     .map((p) => ({ id: `page:${p.path}`, title: p.title, category: "Go to", path: p.path }));
 
   const like = `%${clean(q)}%`;
-  const [opps, assets] = await Promise.all([
-    supabase.from("opportunity_products").select("id,title,category,location")
-      .or(`title.ilike.${like},category.ilike.${like}`).limit(5),
-    supabase.from("stocks_crypto").select("id,symbol,name,asset_type")
-      .or(`symbol.ilike.${like},name.ilike.${like}`).limit(5),
-  ]);
+  const assets = await supabase.from("stocks_crypto").select("id,symbol,name,asset_type")
+      .or(`symbol.ilike.${like},name.ilike.${like}`).limit(5);
 
-  const oppPath = (id: string) => (area === "investor" ? `/investor/opportunities/${id}` : "/finance/opportunities");
   const assetPath = area === "investor" ? "/investor/stocks-crypto" : "/finance/stocks-crypto";
   return [
     ...pages,
     ...(assets.data ?? []).map((a: any) => ({
       id: `asset:${a.id}`, title: `${a.symbol} · ${a.name}`, category: a.asset_type === "crypto" ? "Crypto" : "Stock", path: assetPath,
-    })),
-    ...(opps.data ?? []).map((o: any) => ({
-      id: `opp:${o.id}`, title: o.title, description: [o.category, o.location].filter(Boolean).join(" · "), category: "Opportunity", path: oppPath(o.id),
     })),
   ];
 }

@@ -8,6 +8,7 @@ import { toPdf } from "./dealPackage/pdf.ts";
 import { toDocx } from "./dealPackage/word.ts";
 import { PricingPaused, priceSavedDeal } from "./opportunityPricing.ts";
 import type { ExpertSession } from "./investmentExpert.ts";
+import { analyseSavedDeal } from "./strategy/analyse.ts";
 
 /** The categories the scraper can search. */
 export const SCAN_CATEGORIES = ["real_estate", "land", "rent_to_rent", "rent_to_sa", "commodities", "alternatives", "esg", "fractional_pe_vc", "private_market_platforms", "capital_protected_notes", "thematics_packaged", "copy_trading", "royalties", "businesses", "mini_bonds", "timepieces", "fine_wine", "art", "collectibles", "luxury_assets", "entertainment_finance", "insurance_investments", "sports_investments"];
@@ -30,6 +31,7 @@ export const DESK_TOOLS = [
     comparables: { type: "array", maxItems: 12, items: { type: "object", required: ["item", "price", "basis", "url"], properties: { item: str, price: { type: "number", minimum: 0 }, currency: str, date: { type: "string", description: "YYYY, YYYY-MM or YYYY-MM-DD" }, basis: { type: "string", enum: ["sold", "hammer", "dealer", "asking"] }, url: str } } },
   }, ["deal_id", "verdict", "summary", "reasons", "comparables"]),
   fn("find_price", "Research the real price of a deal in the queue or in FlowPulse that has none, and save it with its evidence. Reads the item's own page, then confirms comparable sales on other sites. Saves no price if the evidence isn't there. Uses credits: up to about 8 page reads and 2 AI calls. Four deals at most per request.", { deal_id: str }, ["deal_id"]),
+  fn("analyse_strategy", "Work out the different ways to make money from a deal, the likely yearly return of each in a low, middle and high case, the highest price that still reaches the administrator's targets, and the case for and against. Saves it on the deal. Returns the saved analysis if there is a recent one. Needs a price. Uses credits: about 3 searches, 5 page reads and 2 AI calls. Three new analyses at most per request.", { deal_id: str, again: { type: "boolean", description: "Redo it, after the price or facts changed" } }, ["deal_id"]),
   fn("find_platforms", "Find auctions, marketplaces, dealers, brokers, price databases and new platforms for a subject, and say which ones the scraper already uses. Results are unchecked leads.", { subject: str, kinds: { type: "array", minItems: 1, maxItems: 3, items: { type: "string", enum: Object.keys(VENUES) } }, region: str }, ["subject", "kinds"]),
   fn("write_document", "Write a sourced document, saved as PDF and Word. Use it when the administrator asks for a report, memo or briefing that isn't a deal folder. Cite only pages opened in this conversation.", {
     kind: { type: "string", enum: Object.keys(DOC_KINDS) }, title: str, subtitle: str, sources: { ...list(20), description: "Addresses of the pages used" },
@@ -45,13 +47,15 @@ The scraper is your bulk search. It finds listings across many platforms; you de
 - One specific item, a narrow brief or a deal needed now: search it yourself with web_research, then save_deal.
 - "Assess", "judge" or "which are best": for each deal, read its listing, find real sales, then call assess_deal. Three deals at most per request, best prospects first. Pursue means the evidence supports buying at this price. Hold means something important is missing. Reject means overpriced, unproven or unsafe.
 - No deal is priced by guesswork. If one has no stated price, use find_price before assess_deal. If find_price finds no price, say why and give a hold or reject verdict. Never quote a typical or average figure as a price.
+- Every deal needs a strategy analysis. The scraper does it for its best finds and save_deal does it for yours. For any other, call analyse_strategy before assess_deal. Lead your answer with the best route, its low, middle and high yearly return, the highest price worth paying, and why it is or isn't a good investment, with the evidence. Then give the runner-up route. Use its figures exactly.
+- The administrator wants deals that reach an average or above-average return. Rank by that. If a deal falls short, say so, and say what price or proof would change it. Never stretch a figure to reach the target.
 - Verdicts don't publish anything. After pursue, propose approve_pending_item. After reject, propose reject_pending_item. Build the folder once a deal is approved, or straight away for a deal you saved yourself.
 - Good sources you discover make the scraper better. Use find_platforms, check the promising ones, then propose set_sourcing_site as trusted with the categories to search.`;
 
 const LABEL: Record<string, (a: any) => string> = {
   web_research: (a) => `Searched: ${(a?.queries ?? []).slice(0, 3).map((q: unknown) => String(q).slice(0, 70)).join("; ")}`, read_web_page: (a) => `Read ${siteOf(String(a?.url ?? "")) ?? "a page"}`,
   price_check: () => "Compared sale prices", project_returns: () => "Worked out costs and returns", save_deal: (a) => `Saved ${String(a?.title ?? "a deal").slice(0, 80)}`, create_deal_folder: () => "Started a deal folder",
-  deal_flow: () => "Looked through the deal queue", run_scan: (a) => `Started a scan: ${(a?.categories ?? []).join(", ").replace(/_/g, " ")}`, assess_deal: () => "Recorded a verdict", find_price: () => "Researched a price", find_platforms: (a) => `Looked for platforms: ${String(a?.subject ?? "").slice(0, 60)}`,
+  deal_flow: () => "Looked through the deal queue", run_scan: (a) => `Started a scan: ${(a?.categories ?? []).join(", ").replace(/_/g, " ")}`, assess_deal: () => "Recorded a verdict", find_price: () => "Researched a price", analyse_strategy: () => "Compared ways to make a return", find_platforms: (a) => `Looked for platforms: ${String(a?.subject ?? "").slice(0, 60)}`,
   write_document: (a) => `Wrote ${String(a?.title ?? "a document").slice(0, 80)}`, platform_status: () => "Checked platform status", ai_usage: () => "Checked AI usage", query_table: (a) => `Looked up ${String(a?.table ?? "records").replace(/_/g, " ")}`,
   count_rows: (a) => `Counted ${String(a?.table ?? "records").replace(/_/g, " ")}`, find_users: () => "Searched users",
 };
@@ -74,7 +78,7 @@ export function verdictLimits(x: { price: number; estimated: boolean; comps: Com
 }
 
 export class Desk {
-  private scanned = false; private verdicts = 0; private documents = 0; private priced = 0;
+  private scanned = false; private verdicts = 0; private documents = 0; private priced = 0; private analysed = 0;
   constructor(private sb: any, private auth: string, private userId: string, private session: ExpertSession, private conversation: string | null) {}
 
   async run(name: string, a: any): Promise<any> {
@@ -83,6 +87,7 @@ export class Desk {
       case "run_scan": return await this.scan(a);
       case "assess_deal": return await this.assess(a);
       case "find_price": return await this.price(a);
+      case "analyse_strategy": return await this.strategy(a);
       case "find_platforms": return await this.platforms(a);
       case "write_document": return await this.document(a);
     }
@@ -134,6 +139,23 @@ export class Desk {
     } catch (e) { if (e instanceof PricingPaused) return { error: `${e.message} No price was saved.` }; throw e; }
   }
 
+  async strategy(a: any) {
+    if (!uuid(a?.deal_id)) return { error: "Give a deal_id from deal_flow." };
+    const { data: have } = await this.sb.from("deal_strategies").select("analysis,updated_at").eq("deal_id", a.deal_id).maybeSingle();
+    let x = !a.again && have && Date.now() - Date.parse(have.updated_at) < 30 * 86_400_000 ? have.analysis : null;
+    if (!x) {
+      if (this.analysed >= 3) return { error: "Three analyses have been done for this request. Ask the administrator before doing more." };
+      this.analysed++;
+      try { const r = await analyseSavedDeal(this.sb, "admin-agent", a.deal_id); if ("error" in r) return r; x = r.analysis; }
+      catch (e) { if (e instanceof PricingPaused) return { error: `${e.message} Nothing was saved.` }; throw e; }
+    }
+    for (const s of x.sources ?? []) this.session.meet(s.url);
+    const gbp = (n: number | null | undefined) => (n ? money(n, "GBP") : null);
+    return { analysed: true, deal_id: a.deal_id, result: x.headline, rating: x.rating, targets: `${x.targets.average}% average, ${x.targets.above}% above average, a year after costs`, price: gbp(x.price), warnings: x.warnings, case_for: x.case_for, case_against: x.case_against, confirm: x.confirm,
+      routes: x.options.map((o: any) => ({ route: o.name, best: o.key === x.best, rating: o.rating, years: o.years, a_year: o.cases.map((c: any) => `${c.name} ${pct(c.annual)}`).join(", ") || undefined, middle_profit: o.cases[1] ? money(o.cases[1].net, "GBP") : undefined, break_even_sale: gbp(o.break_even) ?? undefined, highest_price_for_average: gbp(o.max_price?.average) ?? undefined, highest_price_for_above: gbp(o.max_price?.above) ?? undefined, missing: o.missing, why: x.explained.find((e: any) => e.key === o.key)?.why })),
+      sources: (x.sources ?? []).map((s: any) => s.url) };
+  }
+
   private async assess(a: any) {
     if (!uuid(a?.deal_id) || !["pursue", "hold", "reject"].includes(a?.verdict)) return { error: "Give a deal_id from deal_flow and a verdict." };
     if (this.verdicts >= 5) return { error: "Five verdicts have been recorded for this request. Ask the administrator before doing more." };
@@ -153,6 +175,8 @@ export class Desk {
     });
     const range = priceRange(comps, currency), flags = lines(a.red_flags, 5), site = e.source_check?.status as string | undefined;
     const limits = verdictLimits({ price, estimated, comps: comps.filter((c) => c.currency === currency), currency, site, financial: FINANCIAL.has(String(item ? e.category_key : deal.category)), flags: flags.length });
+    const { data: plan } = await this.sb.from("deal_strategies").select("rating").eq("deal_id", a.deal_id).maybeSingle();
+    if (!plan) limits.push("Its ways of making a return haven't been analysed."); else if (plan.rating === "below") limits.push("No proven route reaches the target return."); else if (plan.rating === "unproven") limits.push("Its return couldn't be proven.");
     const verdict: Verdict = a.verdict === "pursue" && limits.length ? "hold" : a.verdict;
     const assessment = { verdict, ...(verdict !== a.verdict ? { lowered: limits } : {}), summary: clean(a.summary).slice(0, 400), reasons: lines(a.reasons, 5), missing: lines(a.missing, 6), red_flags: flags, price, currency, comps,
       ...(range ? { range: { low: range.low, mid: range.mid, high: range.high, confidence: range.confidence, notes: range.notes }, ...(price ? { against_middle: pct(price / range.mid - 1) } : {}) } : {}), conversation_id: this.conversation, at: new Date().toISOString() };

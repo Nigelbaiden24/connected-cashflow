@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, FileText, Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ThemeCover } from "@/components/research/ThemeCover";
 import { buyPremium, openInTab, openPremium, pounds, type PremiumList, type PremiumReport } from "@/lib/premiumReports";
 
 const factsOf = (r: PremiumReport) => [
@@ -15,7 +16,7 @@ const factsOf = (r: PremiumReport) => [
 function Cover({ report, className = "" }: { report: PremiumReport; className?: string }) {
   return report.cover_url
     ? <img src={report.cover_url} alt="" loading="lazy" className={`rounded-md border border-slate-200 object-cover ${className}`} />
-    : <span className={`flex items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-400 ${className}`}><FileText className="h-6 w-6" /></span>;
+    : <ThemeCover title={report.title} theme={report.category ?? ""} label="Premium" className={className} />;
 }
 
 /** Reports sold one at a time. Subscribers pay less, and the price they pay is worked out on the server. */

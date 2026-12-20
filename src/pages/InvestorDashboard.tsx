@@ -11,9 +11,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { TranslatedText } from "@/components/TranslatedText";
 import { FeaturedAnalystPicksSection } from "@/components/market/FeaturedAnalystPicksSection";
 import { NetflixContentRow } from "@/components/investor/NetflixContentRow";
-import { PlatformAnalyticsCharts } from "@/components/investor/PlatformAnalyticsCharts";
-import { PitchbookDealFlow } from "@/components/investor/PitchbookDealFlow";
-import { DashboardDealWidgets } from "@/components/dashboard/DashboardDealWidgets";
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, RadarChart, Radar, PolarGrid,
   PolarAngleAxis, PolarRadiusAxis, XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -149,12 +146,6 @@ const InvestorDashboard = () => {
     extra: l.duration, route: "/investor/learning"
   }));
 
-  const reportItems = dashboardData.purchasableReports.map((r: any) => ({
-    id: r.id, title: r.title, description: r.description, thumbnail_url: r.thumbnail_url,
-    category: r.category, created_at: r.created_at, type: "report" as const,
-    extra: r.reading_time, route: "/investor/research"
-  }));
-
   return (
     <div className="p-6 space-y-8 investor-theme">
       {/* Header */}
@@ -176,9 +167,6 @@ const InvestorDashboard = () => {
           </Button>
         </div>
       </div>
-
-      {/* Market Overview & Deals - Top */}
-      <DashboardDealWidgets basePath="/investor" />
 
       {/* AI Insights */}
       <div className="space-y-3">
@@ -217,64 +205,8 @@ const InvestorDashboard = () => {
         )}
       </div>
 
-      {/* Platform Analytics */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <BarChart3 className="h-5 w-5 text-primary" />
-          <h2 className="text-xl font-bold"><TranslatedText>Platform Analytics</TranslatedText></h2>
-        </div>
-        {dashboardData.loading ? (
-          <div className="flex items-center justify-center h-40"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-        ) : (
-          <PlatformAnalyticsCharts data={dashboardData.analytics} />
-        )}
-      </div>
-
-
       {/* Featured Analyst Picks */}
       <FeaturedAnalystPicksSection />
-
-      {/* Recently Promoted Opportunities — sourced from Data Pipeline approvals */}
-      {dashboardData.recentlyPromoted.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Zap className="h-5 w-5 text-cyan-400" />
-            <h2 className="text-xl font-bold">
-              <TranslatedText>Recently Promoted</TranslatedText>
-            </h2>
-            <Badge variant="secondary" className="ml-1 text-[10px]">
-              {dashboardData.recentlyPromoted.length} new
-            </Badge>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="ml-auto h-7 text-xs"
-              onClick={() => (window.location.href = "/investor/opportunities")}
-            >
-              <TranslatedText>View all</TranslatedText> <ArrowRight className="ml-1 h-3 w-3" />
-            </Button>
-          </div>
-          <NetflixContentRow
-            title="Just Added to the Platform"
-            icon={<Sparkles className="h-5 w-5 text-cyan-400" />}
-            items={dashboardData.recentlyPromoted.map((o: any) => ({
-              id: o.id,
-              title: o.title,
-              description: o.short_description,
-              thumbnail_url: o.thumbnail_url,
-              category: (o.category || "").replace(/_/g, " "),
-              created_at: o.created_at,
-              score: o.overall_conviction_score,
-              type: "research" as const,
-              extra: o.analyst_rating,
-              route: `/investor/opportunities/${o.id}`,
-            }))}
-          />
-        </div>
-      )}
-
-      {/* Pitchbook Deal Flow */}
-      <PitchbookDealFlow deals={dashboardData.opportunities} loading={dashboardData.loading} />
 
       {/* Netflix Content Rows */}
       <div className="space-y-6">
@@ -288,7 +220,6 @@ const InvestorDashboard = () => {
         <NetflixContentRow title="Model Portfolios" icon={<PieIcon className="h-5 w-5 text-violet-500" />} items={portfolioItems} />
         <NetflixContentRow title="Newsletters" icon={<Newspaper className="h-5 w-5 text-amber-500" />} items={newsletterItems} />
         <NetflixContentRow title="Learning Hub" icon={<GraduationCap className="h-5 w-5 text-cyan-500" />} items={learningItems} />
-        <NetflixContentRow title="Premium Reports" icon={<Star className="h-5 w-5 text-pink-500" />} items={reportItems} />
       </div>
 
       {/* Market Overview */}

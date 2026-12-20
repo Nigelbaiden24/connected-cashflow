@@ -87,10 +87,19 @@ export interface Assessment {
   verdict: VerdictWord; lowered?: string[]; summary: string; reasons: string[]; missing: string[]; red_flags: string[]; price: number; currency: string; comps: Comparable[];
   range?: { low: number; mid: number; high: number; confidence: string }; against_middle?: string; conversation_id?: string | null; at: string;
 }
+export type Rating = "above" | "average" | "below" | "unproven";
+export interface Route { key: string; name: string; years: number; rating: Rating; outlay: number | null; cases: { name: string; annual: number; net: number; sale: number; income: number }[]; break_even: number | null; max_price: { average: number | null; above: number | null } | null; basis: string[]; missing: string[] }
+export interface Strategy {
+  rating: Rating; best: string | null; headline: string; options: Route[]; warnings: string[]; targets: Targets; price: number; case_for: string[]; case_against: string[]; confirm: string[];
+  explained: { key: string; why: string; steps: string[]; risks: string[] }[]; sources: { title: string; url: string }[]; at: string;
+}
+/** Yearly returns after costs, in per cent, and how many finds each scan analyses. */
+export interface Targets { average: number; above: number; per_scan?: number }
+export const DEFAULT_TARGETS: Required<Targets> = { average: 7, above: 12, per_scan: 8 };
 export interface Deal {
   id: string; kind: "found" | "draft" | "live"; title: string; category: string; price: number | null; currency: string; estimated: boolean; url: string | null; summary: string | null;
   check?: SourceCheck | null; assessment?: Assessment | null; score: number; at: string; payload: any; tags: string[]; ref?: string | null; folder?: string | null;
-  image: string | null; drawn: boolean;
+  image: string | null; drawn: boolean; strategy?: Strategy | null;
 }
 /** Waiting for approval, posted on the Stanford Berkswell opportunities page, and live in the database but not posted there. */
 export interface DealFlow { approve: Deal[]; live: Deal[]; off: Deal[] }
@@ -113,21 +122,24 @@ const product = (d: any, kind: "draft" | "live", folder?: any): Deal => ({
 });
 export async function loadDeals(): Promise<DealFlow> {
   const cols = "id,title,category,price,price_currency,product_details,short_description,status,created_at,thumbnail_url,platform";
-  const [found, drafts, live, folders] = await Promise.all([
+  const [found, drafts, live, folders, plans] = await Promise.all([
     db("pipeline_pending_items").select("*").eq("status", "pending").eq("target_table", "opportunity_products").order("created_at", { ascending: false }).limit(150),
     db("opportunity_products").select(cols).eq("source", "agent").eq("status", "draft").order("created_at", { ascending: false }).limit(50),
     db("opportunity_products").select(cols).eq("status", "active").order("created_at", { ascending: false }).limit(300),
     db("deal_packages").select("*").order("updated_at", { ascending: false }).limit(300),
+    db("deal_strategies").select("deal_id,analysis").order("updated_at", { ascending: false }).limit(500),
   ]);
   if (found.error) throw found.error;
   const folder = new Map<string, any>((folders.data ?? []).map((f: any) => [f.opportunity_id, f]));
   const scraped = (found.data as any[]).map((d): Deal => { const e = d.enriched_payload ?? d.raw_payload ?? {}; return { id: d.id, kind: "found", title: d.title, category: e.category_key ?? d.category ?? "", price: Number(e.price) || null, currency: e.currency ?? "GBP", estimated: e.price_is_estimated === true, url: d.source_url, summary: d.summary, check: e.source_check, assessment: d.assessment ?? null, score: Number(d.ai_score) || 0, at: d.created_at, payload: e, tags: d.ai_tags ?? [], image: imageOf(e), drawn: !!e.generated_thumbnail_url }; });
   // Worth buying first, then finds nobody has judged, then holds and rejects.
   const rank = (d: Deal) => (d.assessment ? { pursue: 0, hold: 2, reject: 3 }[d.assessment.verdict] : 1), active = (live.data ?? []) as any[];
+  const plan = new Map<string, Strategy>((plans.data ?? []).map((s: any) => [s.deal_id, s.analysis])), planned = (ds: Deal[]) => ds.map((d) => ({ ...d, strategy: plan.get(d.id) ?? null }));
+  const worth = (d: Deal) => (d.strategy ? { above: 0, average: 1, unproven: 3, below: 4 }[d.strategy.rating] : 2);
   return {
-    approve: [...(drafts.data ?? []).map((d: any) => product(d, "draft", folder.get(d.id))), ...scraped].sort((a, b) => rank(a) - rank(b) || b.score - a.score),
-    live: active.filter((d) => d.platform === SITE).map((d) => product(d, "live", folder.get(d.id))),
-    off: active.filter((d) => d.platform !== SITE).map((d) => product(d, "live", folder.get(d.id))),
+    approve: planned([...(drafts.data ?? []).map((d: any) => product(d, "draft", folder.get(d.id))), ...scraped]).sort((a, b) => rank(a) - rank(b) || worth(a) - worth(b) || b.score - a.score),
+    live: planned(active.filter((d) => d.platform === SITE).map((d) => product(d, "live", folder.get(d.id)))),
+    off: planned(active.filter((d) => d.platform !== SITE).map((d) => product(d, "live", folder.get(d.id)))),
   };
 }
 /** Researches one deal's price and saves it with its evidence. Says what was found, or why there is no price. */
@@ -139,6 +151,20 @@ export async function findPrice(id: string): Promise<{ found: boolean; text: str
   const one = r.results?.[0];
   if (!one || one.error) throw new Error(one?.error ?? "The price couldn't be researched.");
   return { found: one.price !== null, text: one.price !== null ? `${price(one.price, one.currency)}. ${one.why}` : one.why };
+}
+/** Works out the ways to make money from one deal and saves them on it. Takes about a minute. */
+export async function analyseStrategy(id: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke("deal-strategy", { body: { ids: [id] } });
+  const r = data as any;
+  if (error || r?.error) throw new Error(r?.error ?? "The strategy service didn't answer.");
+  const one = r.results?.[0]; if (!one || one.error) throw new Error(one?.error ?? r.paused ?? "The analysis didn't finish.");
+  return one.headline;
+}
+export async function loadTargets(): Promise<Required<Targets>> {
+  const { data } = await db("platform_config").select("value").eq("key", "deal_strategy").maybeSingle(); return { ...DEFAULT_TARGETS, ...(data?.value ?? {}) };
+}
+export async function saveTargets(t: Required<Targets>): Promise<void> {
+  const { error } = await db("platform_config").upsert({ key: "deal_strategy", value: t, updated_at: new Date().toISOString() }, { onConflict: "key" }); if (error) throw error;
 }
 /** Approves a deal and posts it to the Stanford Berkswell opportunities page. Returns its id there. */
 export async function approveDeal(d: Deal): Promise<string> {

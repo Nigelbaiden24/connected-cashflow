@@ -234,3 +234,6 @@ verify_jwt = false
 
 [functions.sb-concierge]
 verify_jwt = false
+
+[functions.deal-strategy]
+verify_jwt = false

@@ -18,9 +18,10 @@ import {
 } from "lucide-react";
 import flowpulseLogo from "@/assets/flowpulse-logo.png";
 import { PremiumReports } from "@/components/research/PremiumReports";
+import { ThemeCover } from "@/components/research/ThemeCover";
 import { ReportList } from "@/components/research/ReportList";
 import { usePremiumReports } from "@/lib/premiumReports";
-import { selectLibrary } from "../../supabase/functions/_shared/reportLibrary";
+import { selectLibrary, themeOf } from "../../supabase/functions/_shared/reportLibrary";
 import { ResearchAuthDialog } from "@/components/research/ResearchAuthDialog";
 import { ResearchReportReader } from "@/components/research/ResearchReportReader";
 import { HomepageNavLinks } from "@/components/home/HomepageNavLinks";
@@ -121,6 +122,8 @@ export default function PublicResearchHub({ initialTab = "stock", platformAccess
   }, [loading, canRead, location.search, reports]);
 
   const filtered = useMemo(() => reports.filter((r) => r.asset_type === tab), [reports, tab]);
+  // Three covers for the banner, each from a different theme.
+  const covers = useMemo(() => { const seen = new Set<string>(); return filtered.filter((r) => !seen.has(themeOf(r)) && !!seen.add(themeOf(r))).slice(0, 3); }, [filtered]);
   const paywallReport = useMemo(() => reports.find((r) => r.id === paywallId) ?? null, [reports, paywallId]);
 
   const openAuth = (redirect?: string, title?: string, mode: "signin" | "signup" = "signin") => {
@@ -157,7 +160,7 @@ export default function PublicResearchHub({ initialTab = "stock", platformAccess
           <button onClick={() => navigate("/")} className="flex items-center gap-2.5">
             <img src={flowpulseLogo} alt="FlowPulse" className="h-8" />
             <BrandName className="font-semibold tracking-tight text-slate-900" />
-            <Badge variant="outline" className="ml-2 border-slate-200 text-[10px] uppercase tracking-widest text-slate-500">
+            <Badge variant="outline" className="ml-2 hidden border-slate-200 text-[10px] sm:inline-flex uppercase tracking-widest text-slate-500">
               Research
             </Badge>
           </button>
@@ -190,30 +193,19 @@ export default function PublicResearchHub({ initialTab = "stock", platformAccess
 
       {/* Tabs + Grid */}
       <section className="container mx-auto px-4 pb-24 pt-6">
-        <h1 className="sr-only">Research reports</h1>
         <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="w-full">
-          <div className="flex justify-center mb-6">
-            <TabsList className="bg-slate-100 border border-slate-200 backdrop-blur p-1 h-auto">
-              <TabsTrigger
-                value="stock"
-                className="data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm text-slate-600 px-4 py-2.5 rounded-md sm:px-6"
-              >
-                <TrendingUp className="h-4 w-4 mr-2" /> Stocks
-              </TabsTrigger>
-              <TabsTrigger
-                value="crypto"
-                className="data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm text-slate-600 px-4 py-2.5 rounded-md sm:px-6"
-              >
-                <Coins className="h-4 w-4 mr-2" /> Crypto
-              </TabsTrigger>
-              {(hasPremium || tab === "premium") && (
-                <TabsTrigger
-                  value="premium"
-                  className="data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm text-slate-600 px-4 py-2.5 rounded-md sm:px-6"
-                >
-                  <Gem className="h-4 w-4 mr-2" /> Premium
+          <div className="relative mb-6 overflow-hidden rounded-2xl bg-[linear-gradient(120deg,#0b1533,#1b2a6b_55%,#0e6a86)] px-5 py-6 text-white sm:px-8 sm:py-8">
+            <div aria-hidden className="pointer-events-none absolute -right-2 -top-3 hidden gap-3 lg:flex">
+              {covers.map((r, i) => <ThemeCover key={r.id} title={r.title} theme={themeOf(r)} label={r.ticker} className={`h-40 w-[7.6rem] rotate-6 ${["mt-12", "mt-4", "mt-16"][i]}`} />)}
+            </div>
+            <h1 className="relative text-2xl font-semibold tracking-tight sm:text-3xl">Research reports</h1>
+            <p className="relative mt-1.5 max-w-md text-sm text-white/85">Companies and digital assets, grouped by theme.</p>
+            <TabsList className="relative mt-5 h-auto max-w-full flex-wrap justify-start gap-1 bg-white/[0.12] p-1">
+              {([["stock", "Stocks", TrendingUp], ["crypto", "Crypto", Coins], ...(hasPremium || tab === "premium" ? [["premium", "Premium", Gem] as const] : [])] as const).map(([value, label, Icon]) => (
+                <TabsTrigger key={value} value={value} className="rounded-md px-4 py-2.5 text-white/90 hover:text-white data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm sm:px-6">
+                  <Icon className="mr-2 h-4 w-4" /> {label}
                 </TabsTrigger>
-              )}
+              ))}
             </TabsList>
           </div>
 

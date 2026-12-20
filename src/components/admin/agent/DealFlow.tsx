@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ExternalLink, EyeOff, Folder as FolderIcon, FolderOpen, Loader2, Scale, Search, X } from "lucide-react";
+import { Check, ExternalLink, EyeOff, Folder as FolderIcon, FolderOpen, Loader2, Scale, Search, TrendingUp, X } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -9,9 +9,10 @@ import { Folder } from "@/components/admin/DealPackages";
 import { LIVE_DEAL_CATEGORIES } from "@/components/admin/OpportunityPricingPanel";
 import { ScrapeItemView } from "@/components/admin/ScrapeItemView";
 import { SellerBadge, SellerChecks } from "@/components/admin/SourcingSites";
-import { approveDeal, findPrice, needsClearance, price, rejectDeal, takeOffSite, type Assessment, type Deal, type DealFlow as Flow, type VerdictWord } from "@/lib/agentDesk";
+import { analyseStrategy, approveDeal, findPrice, needsClearance, price, rejectDeal, takeOffSite, type Assessment, type Deal, type DealFlow as Flow, type VerdictWord } from "@/lib/agentDesk";
 import { createPackage } from "@/lib/dealPackages";
 import { cn } from "@/lib/utils";
+import { RatingBadge, StrategyView, TargetsButton } from "./StrategyView";
 
 export const categoryName = (c: string) => LIVE_DEAL_CATEGORIES[c] ?? c.replace(/_/g, " ");
 const WORD: Record<VerdictWord, string> = { pursue: "Pursue", hold: "Hold", reject: "Reject" };
@@ -70,7 +71,7 @@ type Confirm = { deal: Deal; act: "approve" | "reject" };
 /** The one queue of deals, each shown as a folder: what's waiting for approval, what's on the site, and what isn't. */
 export function DealFlow({ flow, error, compact, stage, onStage, onAsk, onChanged, busyAgent }: Props) {
   const [open, setOpen] = useState<{ deal: Deal; tab: "deal" | "documents" } | null>(null), [busy, setBusy] = useState(""), [confirm, setConfirm] = useState<Confirm | null>(null), [cleared, setCleared] = useState(false), [withFolder, setWithFolder] = useState(false);
-  const [category, setCategory] = useState(""), [q, setQ] = useState(""), [pricing, setPricing] = useState<string | null>(null);
+  const [category, setCategory] = useState(""), [q, setQ] = useState(""), [pricing, setPricing] = useState<string | null>(null), [planning, setPlanning] = useState<string | null>(null), [onTarget, setOnTarget] = useState(false);
   const ask = (c: Confirm) => { setCleared(false); setWithFolder(false); setConfirm(c); };
   const run = async (d: Deal, work: () => Promise<string>) => {
     setBusy(d.id);
@@ -83,12 +84,17 @@ export function DealFlow({ flow, error, compact, stage, onStage, onAsk, onChange
     return "Approved. It's on the opportunities page.";
   });
   const all = flow?.[stage] ?? [], cats = [...new Set(all.map((d) => d.category).filter(Boolean))].sort();
-  const rows = compact ? all.slice(0, 25) : all.filter((d) => (!category || d.category === category) && (!q || `${d.title} ${d.summary ?? ""} ${d.tags.join(" ")}`.toLowerCase().includes(q.toLowerCase())));
+  const rows = compact ? all.slice(0, 25) : all.filter((d) => (!onTarget || d.strategy?.rating === "above" || d.strategy?.rating === "average") && (!category || d.category === category) && (!q || `${d.title} ${d.summary ?? ""} ${d.tags.join(" ")}`.toLowerCase().includes(q.toLowerCase())));
   const unjudged = stage === "approve" ? rows.filter((d) => !d.assessment) : [];
   const lookUp = async (d: Deal) => {
     setPricing(d.id);
     try { const r = await findPrice(d.id); (r.found ? toast.success : toast.info)(r.text); setOpen(null); onChanged(); }
     catch (e) { toast.error((e as Error).message); } finally { setPricing(null); }
+  };
+  const plan = async (d: Deal) => {
+    setPlanning(d.id);
+    try { toast.success(await analyseStrategy(d.id)); setOpen(null); onChanged(); }
+    catch (e) { toast.error((e as Error).message); } finally { setPlanning(null); }
   };
   const approve = (d: Deal, label: string) => <button type="button" className="cal-pill cal-pill-primary" disabled={busy === d.id} onClick={() => ask({ deal: d, act: "approve" })}>{busy === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}{label}</button>;
   const actions = (d: Deal) => (
@@ -96,6 +102,7 @@ export function DealFlow({ flow, error, compact, stage, onStage, onAsk, onChange
       {d.kind !== "live" ? approve(d, "Approve") : stage === "off" ? approve(d, "Post to site") : <button type="button" className="cal-pill" disabled={busy === d.id} onClick={() => void run(d, async () => { await takeOffSite(d); return "Taken off the site."; })}>{busy === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <EyeOff className="h-3.5 w-3.5" />}Take off site</button>}
       {d.kind !== "live" && <button type="button" className="cal-pill" disabled={busy === d.id} onClick={() => ask({ deal: d, act: "reject" })}><X className="h-3.5 w-3.5" />Reject</button>}
       {d.kind !== "live" && !d.assessment && <button type="button" className="cal-pill" disabled={busyAgent} onClick={() => { setOpen(null); onAsk(assessPrompt([d])); }}><Scale className="h-3.5 w-3.5" />Assess</button>}
+      {!!d.price && !d.strategy && <button type="button" className="cal-pill" disabled={!!planning} onClick={() => void plan(d)}>{planning === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <TrendingUp className="h-3.5 w-3.5" />}{planning === d.id ? "Analysing" : "Analyse"}</button>}
       {!d.price && <button type="button" className="cal-pill" disabled={!!pricing} onClick={() => void lookUp(d)}>{pricing === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}{pricing === d.id ? "Finding price" : "Find price"}</button>}
     </div>
   );
@@ -107,6 +114,7 @@ export function DealFlow({ flow, error, compact, stage, onStage, onAsk, onChange
         {!compact && <>
           <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search deals" placeholder="Search deals" className="ag-field min-w-[10rem] flex-1 sm:max-w-xs" />
           <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category" className="ag-field"><option value="">All categories</option>{cats.map((c) => <option key={c} value={c}>{categoryName(c)}</option>)}</select>
+          <button type="button" className="cal-pill" aria-pressed={onTarget} data-on={onTarget || undefined} onClick={() => setOnTarget(!onTarget)}>{onTarget && <Check className="h-3.5 w-3.5" />}Meets target</button><TargetsButton />
         </>}
         {unjudged.length > 1 && <button type="button" className="cal-pill" disabled={busyAgent} onClick={() => onAsk(assessPrompt(unjudged.slice(0, 3)))}><Scale className="h-3.5 w-3.5" />Assess the top {Math.min(3, unjudged.length)}</button>}
       </div>
@@ -124,8 +132,8 @@ export function DealFlow({ flow, error, compact, stage, onStage, onAsk, onChange
                     <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"><span className="font-semibold tabular-nums text-foreground">{price(d.price, d.currency)}</span>{d.price && d.estimated ? <span>(estimate)</span> : null}{d.ref && <span>{categoryName(d.category)}</span>}</span></span>
                 </button>
                 <div className="flex flex-1 flex-col gap-2 px-3 pb-3 pt-2">
-                  {d.assessment && <p><Verdict v={d.assessment.verdict} /></p>}
-                  {!compact && (d.assessment?.summary || d.summary) && <p className="line-clamp-2 text-xs text-muted-foreground">{d.assessment?.summary ?? d.summary}</p>}
+                  {(d.assessment || d.strategy) && <p className="flex flex-wrap gap-1.5">{d.assessment && <Verdict v={d.assessment.verdict} />}{d.strategy && <RatingBadge s={d.strategy} />}</p>}
+                  {!compact && (d.strategy || d.assessment?.summary || d.summary) && <p className="line-clamp-3 text-xs text-muted-foreground">{d.strategy?.headline ?? d.assessment?.summary ?? d.summary}</p>}
                   <div className="mt-auto pt-1">{actions(d)}</div>
                 </div>
               </div>
@@ -141,6 +149,7 @@ export function DealFlow({ flow, error, compact, stage, onStage, onAsk, onChange
               <TabsList><TabsTrigger value="deal">Deal</TabsTrigger><TabsTrigger value="documents">Documents</TabsTrigger></TabsList>
               <TabsContent value="deal" className="space-y-4 pt-3">
                 {deal.image && <Cover d={deal} className="aspect-[21/9] rounded-xl" />}
+                {deal.strategy && <StrategyView s={deal.strategy} busy={planning === deal.id} onAgain={() => void plan(deal)} />}
                 {deal.assessment && <AssessmentView a={deal.assessment} />}
                 {deal.summary && <p className="text-sm text-muted-foreground">{deal.summary}</p>}
                 <SellerChecks check={deal.check} />

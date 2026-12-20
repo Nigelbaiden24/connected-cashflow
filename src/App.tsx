@@ -7,7 +7,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { PushBridge } from "@/components/notifications/PushBridge";
 import { PWAInstallPrompt } from "@/components/PWAInstallPrompt";
 
@@ -84,7 +84,6 @@ const InvestorFundETFDatabase = lazy(() => import("./pages/investor/FundETFDatab
 const InvestorTasks = lazy(() => import("./pages/investor/Tasks"));
 const Opportunities = lazy(() => import("./pages/Opportunities"));
 const OpportunityDetail = lazy(() => import("./pages/OpportunityDetail"));
-const OpportunityIntelligence = lazy(() => import("./pages/OpportunityIntelligence"));
 const OpportunityDetailPage = lazy(() => import("./pages/investor/OpportunityDetailPage"));
 const DealFlowIntelligence = lazy(() => import("./pages/shared/DealFlowIntelligence"));
 const FinanceDiscoveryEngine = lazy(() => import("./pages/finance/DiscoveryEngine"));
@@ -143,7 +142,6 @@ const PaymentSuccess = lazy(() => import("./pages/PaymentSuccess"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 const AdminLogin = lazy(() => import("./pages/AdminLogin"));
 const Install = lazy(() => import("./pages/Install"));
-const PremiumReportsPage = lazy(() => import("./pages/investor/PremiumReportsPage"));
 const PublicReports = lazy(() => import("./pages/PublicReports"));
 const ReportDetail = lazy(() => import("./pages/ReportDetail"));
 const OrganisationSettings = lazy(() => import("./pages/OrganisationSettings"));
@@ -174,6 +172,14 @@ const AuthGuard = memo(({
   return <>{children}</>;
 });
 AuthGuard.displayName = "AuthGuard";
+
+const OldDealLink = () => <Navigate to={`/intelligence/${useParams().id}`} replace />;
+const OldPremiumLink = () => {
+  const paid = new URLSearchParams(useLocation().search).get("paid");
+  return <Navigate to={`/intelligence?show=premium${paid ? `&paid=${encodeURIComponent(paid)}` : ""}`} replace />;
+};
+/** A deal opened without signing in: the Opportunities page asks for sign-in, then returns to the deal. */
+const DealSignIn = () => <Navigate to={`/intelligence?deal=${useParams().id}`} replace />;
 
 const App = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -288,14 +294,19 @@ const App = () => {
               <Route path="/reports/:id" element={<ReportDetail />} />
               <Route path="/research" element={<Suspense fallback={<PageLoader />}><PublicResearchHub /></Suspense>} />
               <Route path="/intelligence" element={<Suspense fallback={<PageLoader />}><PublicOpportunities /></Suspense>} />
+              <Route path="/intelligence/:id" element={authLoading ? <PageLoader /> : isAuthenticated ? <Suspense fallback={<PageLoader />}><OpportunityDetailPage /></Suspense> : <DealSignIn />} />
+              {/* Opportunities and premium reports left the investor platform on 2026-12-20. Old links and notifications still arrive here. */}
+              <Route path="/investor/opportunities" element={<Navigate to="/intelligence" replace />} />
+              <Route path="/investor/opportunities/:id" element={<OldDealLink />} />
+              <Route path="/investor/premium-reports" element={<OldPremiumLink />} />
               <Route path="/subscription-success" element={<SubscriptionSuccess />} />
               <Route path="/payment-success" element={<PaymentSuccess />} />
 
               {/* ============ FINANCE PLATFORM — TEMPORARILY HIDDEN ============ */}
               {/* All /finance/* and legacy Finance routes redirect to the Investor platform. */}
               {/* Code, imports and pages are preserved on disk for future resurrection. */}
-              <Route path="/finance/opportunities" element={<Navigate to="/investor/opportunities" replace />} />
-              <Route path="/finance/opportunities/:id" element={<Navigate to="/investor/opportunities" replace />} />
+              <Route path="/finance/opportunities" element={<Navigate to="/intelligence" replace />} />
+              <Route path="/finance/opportunities/:id" element={<OldDealLink />} />
               <Route path="/finance" element={<Navigate to="/investor/dashboard" replace />} />
               <Route path="/finance/reports" element={<Suspense fallback={<PageLoader />}><PublicResearchHub /></Suspense>} />
               <Route path="/finance/investor-finder" element={<Navigate to="/investor/investor-finder" replace />} />
@@ -379,7 +390,6 @@ const App = () => {
               {/* ============ INVESTOR LAYOUT (persistent) ============ */}
               <Route element={investorLayoutElement}>
                 <Route path="/investor/research" element={<Suspense fallback={<PageLoader />}><ResearchReportsPage /></Suspense>} />
-                <Route path="/investor/premium-reports" element={<Suspense fallback={<PageLoader />}><PremiumReportsPage /></Suspense>} />
                 <Route path="/investor/stock-research" element={<Suspense fallback={<PageLoader />}><ResearchReportsPage lockAssetType="stock" title="Stock Research Reports" description="Full equity research reports for signed-in FlowPulse Investor users" /></Suspense>} />
                 <Route path="/investor/crypto-research" element={<Suspense fallback={<PageLoader />}><ResearchReportsPage lockAssetType="crypto" title="Crypto Research Reports" description="Full digital asset research reports for signed-in FlowPulse Investor users" /></Suspense>} />
                 <Route path="/investor/dashboard" element={<Suspense fallback={<PageLoader />}><InvestorDashboard /></Suspense>} />
@@ -400,8 +410,6 @@ const App = () => {
                 <Route path="/investor/watchlists" element={<Suspense fallback={<PageLoader />}><Watchlists /></Suspense>} />
                 <Route path="/investor/languages" element={<Suspense fallback={<PageLoader />}><Languages /></Suspense>} />
                 <Route path="/investor/fund-database" element={<Suspense fallback={<PageLoader />}><InvestorFundETFDatabase /></Suspense>} />
-                <Route path="/investor/opportunities" element={<Suspense fallback={<PageLoader />}><OpportunityIntelligence /></Suspense>} />
-                <Route path="/investor/opportunities/:id" element={<Suspense fallback={<PageLoader />}><OpportunityDetailPage /></Suspense>} />
                 <Route path="/investor/stocks-crypto" element={<Suspense fallback={<PageLoader />}><StocksCryptoDatabase /></Suspense>} />
                 <Route path="/investor/featured-picks" element={<Suspense fallback={<PageLoader />}><InvestorFeaturedPicks /></Suspense>} />
                 <Route path="/investor/tasks" element={<Suspense fallback={<PageLoader />}><InvestorTasks /></Suspense>} />

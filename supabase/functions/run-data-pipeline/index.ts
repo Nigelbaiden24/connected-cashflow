@@ -4,7 +4,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { meteredFetch } from "../_shared/metered.ts";
 import { PricingPaused, priceSavedDeal, pricingFields, statedPrices } from "../_shared/opportunityPricing.ts";
-import { identify } from "../_shared/guard.ts";
+import { identify, internalHeaders } from "../_shared/guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -570,6 +570,16 @@ async function runOneSource(supabase: any, schedule: any): Promise<any> {
   try {
     for (let i = 0; i < best.length && Date.now() < stop; i += 3) await Promise.all(best.slice(i, i + 3).map(({ id }) => priceSavedDeal(supabase, "run-data-pipeline", id)));
   } catch (e) { console.warn("[pricing]", e instanceof PricingPaused ? e.message : e); }
+
+  // Pass 6: strategy analysis of the best priced finds, done by deal-strategy in the background. The number per scan is
+  // set by the administrator (platform_config "deal_strategy", 8 unless changed, 0 for none). The rest have a button.
+  try {
+    const { data: cfg } = await supabase.from("platform_config").select("value").eq("key", "deal_strategy").maybeSingle();
+    const set = Number(cfg?.value?.per_scan ?? 8), per = Number.isFinite(set) ? Math.min(20, Math.max(0, Math.round(set))) : 8;
+    const { data: ready } = per && runId ? await supabase.from("pipeline_pending_items").select("id,ai_score,enriched_payload").eq("run_id", runId).eq("status", "pending").limit(200) : { data: [] };
+    const ids = ((ready ?? []) as any[]).filter((d) => Number(d.enriched_payload?.price) > 0 && !["sold", "gone"].includes(d.enriched_payload?.price_listing)).sort((a, b) => Number(b.ai_score) - Number(a.ai_score)).slice(0, per).map((d) => d.id);
+    if (ids.length) { const r = await fetch(`${SUPABASE_URL}/functions/v1/deal-strategy`, { method: "POST", headers: internalHeaders(), body: JSON.stringify({ ids }) }); await r.body?.cancel(); if (!r.ok) console.warn("[strategy] deal-strategy answered", r.status); }
+  } catch (e) { console.warn("[strategy]", e); }
   return { source, status, fetched, isNew, enriched, staged, errors };
 }
 

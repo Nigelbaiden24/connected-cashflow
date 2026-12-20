@@ -46,6 +46,8 @@ const ratingColors: Record<string, string> = {
 export default function OpportunityDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  // Straight from a link or notification there is no earlier page to go back to.
+  const back = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/intelligence"));
   const [opportunity, setOpportunity] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -68,7 +70,7 @@ export default function OpportunityDetailPage() {
   if (!opportunity) return (
     <div className="container mx-auto p-6 text-center space-y-4">
       <h2 className="text-xl font-semibold">Opportunity not found</h2>
-      <Button onClick={() => navigate(-1)}><ArrowLeft className="h-4 w-4 mr-2" /> Back to Opportunities</Button>
+      <Button onClick={back}><ArrowLeft className="h-4 w-4 mr-2" /> Back to Opportunities</Button>
     </div>
   );
 
@@ -106,7 +108,7 @@ export default function OpportunityDetailPage() {
 
   return (
     <div className="container mx-auto p-6 space-y-6">
-      <Button variant="ghost" size="sm" onClick={() => navigate(-1)}><ArrowLeft className="h-4 w-4 mr-2" /> Back to Opportunities</Button>
+      <Button variant="ghost" size="sm" onClick={back}><ArrowLeft className="h-4 w-4 mr-2" /> Back to Opportunities</Button>
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Main Content */}

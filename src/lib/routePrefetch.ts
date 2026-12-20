@@ -42,7 +42,6 @@ const map: Record<string, Importer> = {
   "/finance/languages": () => import("@/pages/finance/Languages"),
   "/research-reports": () => import("@/pages/ResearchReports"),
   "/orchestrated-reports": () => import("@/pages/OrchestratedReports"),
-  "/opportunity-intelligence": () => import("@/pages/OpportunityIntelligence"),
   "/opportunities": () => import("@/pages/Opportunities"),
 
   // ===== Investor =====

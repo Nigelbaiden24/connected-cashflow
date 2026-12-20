@@ -1,4 +1,3 @@
-import { Gem } from "lucide-react";
 import { PARENT_BRAND } from "@/lib/brand";
 import { memo, useState, useCallback, useMemo, useEffect } from "react";
 import { NavLink, useLocation } from "react-router-dom";
@@ -20,7 +19,6 @@ import {
   Eye,
   Languages,
   ClipboardList,
-  Lightbulb,
   Newspaper,
   ChevronLeft,
   ChevronRight,
@@ -75,10 +73,8 @@ const navGroups: NavGroup[] = [
   {
     label: "Market Intelligence",
     items: [
-      { title: "Opportunity Intelligence", url: "/investor/opportunities", icon: Lightbulb, gradient: "from-yellow-500 to-amber-600" },
       { title: "Stock Research Reports", url: "/investor/stock-research", icon: LineChart, gradient: "from-blue-500 to-cyan-600" },
       { title: "Crypto Research Reports", url: "/investor/crypto-research", icon: Database, gradient: "from-orange-500 to-yellow-600" },
-      { title: "Premium Reports", url: "/investor/premium-reports", icon: Gem, gradient: "from-amber-500 to-rose-600" },
       { title: "Analyst Portfolio Review", url: "/investor/portfolio-review", icon: Briefcase, gradient: "from-violet-500 to-fuchsia-600" },
     ]
   },
