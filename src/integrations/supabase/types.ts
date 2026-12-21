@@ -8463,6 +8463,121 @@ export type Database = {
         }
         Relationships: []
       }
+      premium_report_orders: {
+        Row: {
+          access_agreed_at: string
+          amount_pence: number
+          created_at: string
+          discount_percent: number
+          email: string | null
+          id: string
+          list_price_pence: number
+          paid_at: string | null
+          report_id: string
+          status: string
+          stripe_session_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_agreed_at: string
+          amount_pence: number
+          created_at?: string
+          discount_percent?: number
+          email?: string | null
+          id?: string
+          list_price_pence: number
+          paid_at?: string | null
+          report_id: string
+          status?: string
+          stripe_session_id: string
+          user_id: string
+        }
+        Update: {
+          access_agreed_at?: string
+          amount_pence?: number
+          created_at?: string
+          discount_percent?: number
+          email?: string | null
+          id?: string
+          list_price_pence?: number
+          paid_at?: string | null
+          report_id?: string
+          status?: string
+          stripe_session_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "premium_report_orders_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "premium_reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      premium_reports: {
+        Row: {
+          author_name: string | null
+          category: string | null
+          contents: string[]
+          cover_path: string | null
+          created_at: string
+          created_by: string | null
+          file_path: string
+          id: string
+          page_count: number | null
+          price_pence: number
+          published_at: string | null
+          report_date: string | null
+          status: string
+          subscriber_discount_percent: number
+          summary: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_name?: string | null
+          category?: string | null
+          contents?: string[]
+          cover_path?: string | null
+          created_at?: string
+          created_by?: string | null
+          file_path: string
+          id?: string
+          page_count?: number | null
+          price_pence: number
+          published_at?: string | null
+          report_date?: string | null
+          status?: string
+          subscriber_discount_percent: number
+          summary?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          author_name?: string | null
+          category?: string | null
+          contents?: string[]
+          cover_path?: string | null
+          created_at?: string
+          created_by?: string | null
+          file_path?: string
+          id?: string
+          page_count?: number | null
+          price_pence?: number
+          published_at?: string | null
+          report_date?: string | null
+          status?: string
+          subscriber_discount_percent?: number
+          summary?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       projects: {
         Row: {
           assigned_to: string[] | null
@@ -9394,6 +9509,82 @@ export type Database = {
           policy_type?: string
           status?: string | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      seller_submissions: {
+        Row: {
+          admin_notes: string | null
+          asset_class: string
+          confirmed_at: string
+          contact_preference: string | null
+          created_at: string
+          details: NonNullable<Json>
+          files: NonNullable<Json>
+          id: string
+          ip_hash: string | null
+          price_expectation: string | null
+          reference: string
+          seller_company: string | null
+          seller_email: string
+          seller_location: string
+          seller_name: string
+          seller_phone: string
+          seller_type: string
+          status: string
+          timescale: string | null
+          title: string
+          updated_at: string
+          upload_token: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_notes?: string | null
+          asset_class: string
+          confirmed_at?: string
+          contact_preference?: string | null
+          created_at?: string
+          details?: NonNullable<Json>
+          files?: NonNullable<Json>
+          id?: string
+          ip_hash?: string | null
+          price_expectation?: string | null
+          reference: string
+          seller_company?: string | null
+          seller_email: string
+          seller_location: string
+          seller_name: string
+          seller_phone: string
+          seller_type: string
+          status?: string
+          timescale?: string | null
+          title: string
+          updated_at?: string
+          upload_token?: string
+        }
+        Update: {
+          admin_notes?: string | null
+          asset_class?: string
+          confirmed_at?: string
+          contact_preference?: string | null
+          created_at?: string
+          details?: NonNullable<Json>
+          files?: NonNullable<Json>
+          id?: string
+          ip_hash?: string | null
+          price_expectation?: string | null
+          reference?: string
+          seller_company?: string | null
+          seller_email?: string
+          seller_location?: string
+          seller_name?: string
+          seller_phone?: string
+          seller_type?: string
+          status?: string
+          timescale?: string | null
+          title?: string
+          updated_at?: string
+          upload_token?: string
         }
         Relationships: []
       }
