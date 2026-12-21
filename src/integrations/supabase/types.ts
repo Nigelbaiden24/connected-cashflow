@@ -675,6 +675,85 @@ export type Database = {
           },
         ]
       }
+      agent_conversations: {
+        Row: {
+          created_at: string
+          id: string
+          messages: NonNullable<Json>
+          mode: string
+          progress: NonNullable<Json>
+          status: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          messages?: NonNullable<Json>
+          mode?: string
+          progress?: NonNullable<Json>
+          status?: string
+          title: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          messages?: NonNullable<Json>
+          mode?: string
+          progress?: NonNullable<Json>
+          status?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      agent_documents: {
+        Row: {
+          conversation_id: string | null
+          created_at: string
+          files: NonNullable<Json>
+          id: string
+          kind: string
+          sources: number
+          title: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          conversation_id?: string | null
+          created_at?: string
+          files?: NonNullable<Json>
+          id?: string
+          kind: string
+          sources?: number
+          title: string
+          user_id?: string
+        }
+        Update: {
+          conversation_id?: string | null
+          created_at?: string
+          files?: NonNullable<Json>
+          id?: string
+          kind?: string
+          sources?: number
+          title?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_documents_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "agent_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ai_usage_log: {
         Row: {
           blocked: boolean
@@ -3907,6 +3986,31 @@ export type Database = {
         }
         Relationships: []
       }
+      deal_strategies: {
+        Row: {
+          analysis: NonNullable<Json>
+          created_at: string
+          deal_id: string
+          rating: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          analysis: NonNullable<Json>
+          created_at?: string
+          deal_id: string
+          rating: string
+          updated_at?: string
+        }
+        Update: {
+          analysis?: NonNullable<Json>
+          created_at?: string
+          deal_id?: string
+          rating?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       demo_requests: {
         Row: {
           company: string | null
@@ -7043,6 +7147,7 @@ export type Database = {
         Row: {
           ai_score: number | null
           ai_tags: string[] | null
+          assessment: Json | null
           category: string | null
           created_at: string
           dedup_hash: string
@@ -7065,6 +7170,7 @@ export type Database = {
         Insert: {
           ai_score?: number | null
           ai_tags?: string[] | null
+          assessment?: Json | null
           category?: string | null
           created_at?: string
           dedup_hash: string
@@ -7086,6 +7192,7 @@ export type Database = {
         Update: {
           ai_score?: number | null
           ai_tags?: string[] | null
+          assessment?: Json | null
           category?: string | null
           created_at?: string
           dedup_hash?: string
@@ -9286,6 +9393,170 @@ export type Database = {
           policy_name?: string
           policy_type?: string
           status?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      site_chat_messages: {
+        Row: {
+          content: string
+          created_at: string
+          id: number
+          meta: NonNullable<Json>
+          page: string | null
+          role: string
+          session_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: string
+          created_at?: string
+          id?: never
+          meta?: NonNullable<Json>
+          page?: string | null
+          role: string
+          session_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: never
+          meta?: NonNullable<Json>
+          page?: string | null
+          role?: string
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_chat_messages_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "site_chat_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      site_chat_sessions: {
+        Row: {
+          admin_notes: string | null
+          asset_classes: string[]
+          budget: string | null
+          contact_consent_at: string | null
+          created_at: string
+          device: string | null
+          experience: string | null
+          first_page: string | null
+          id: string
+          ip_hash: string | null
+          last_at: string
+          message_count: number
+          referrer: string | null
+          score: number
+          side: string | null
+          status: string
+          summary: string | null
+          timescale: string | null
+          token: string
+          visitor_email: string | null
+          visitor_name: string | null
+          visitor_phone: string | null
+          wants: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          admin_notes?: string | null
+          asset_classes?: string[]
+          budget?: string | null
+          contact_consent_at?: string | null
+          created_at?: string
+          device?: string | null
+          experience?: string | null
+          first_page?: string | null
+          id?: string
+          ip_hash?: string | null
+          last_at?: string
+          message_count?: number
+          referrer?: string | null
+          score?: number
+          side?: string | null
+          status?: string
+          summary?: string | null
+          timescale?: string | null
+          token?: string
+          visitor_email?: string | null
+          visitor_name?: string | null
+          visitor_phone?: string | null
+          wants?: string | null
+        }
+        Update: {
+          admin_notes?: string | null
+          asset_classes?: string[]
+          budget?: string | null
+          contact_consent_at?: string | null
+          created_at?: string
+          device?: string | null
+          experience?: string | null
+          first_page?: string | null
+          id?: string
+          ip_hash?: string | null
+          last_at?: string
+          message_count?: number
+          referrer?: string | null
+          score?: number
+          side?: string | null
+          status?: string
+          summary?: string | null
+          timescale?: string | null
+          token?: string
+          visitor_email?: string | null
+          visitor_name?: string | null
+          visitor_phone?: string | null
+          wants?: string | null
+        }
+        Relationships: []
+      }
+      sourcing_sites: {
+        Row: {
+          categories: string[]
+          checked_at: string
+          checks: NonNullable<Json>
+          company: string | null
+          company_number: string | null
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          example_url: string | null
+          site: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          categories?: string[]
+          checked_at?: string
+          checks?: NonNullable<Json>
+          company?: string | null
+          company_number?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          example_url?: string | null
+          site: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          categories?: string[]
+          checked_at?: string
+          checks?: NonNullable<Json>
+          company?: string | null
+          company_number?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          example_url?: string | null
+          site?: string
+          status?: string
           updated_at?: string
         }
         Relationships: []
