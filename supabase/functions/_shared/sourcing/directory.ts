@@ -4,6 +4,8 @@
 // Every address was opened on 2026-12-17 to confirm that it is live and still the same business. Sites that
 // had closed or changed hands were left out. Being listed means "a known platform", not that a deal is sound.
 // Companies found beyond this list go through verify.ts and are remembered in public.sourcing_sites.
+// The sourcing network (network.ts, 2026-12-21) adds the open listing sites from the administrator's research.
+import { NETWORK, scrapeTargets } from "./network.ts";
 
 export interface SiteList { major: string[]; specialist: string[] }
 const PROPERTY_AUCTIONS = ["allsop.co.uk", "sdlauctions.co.uk", "auctionhouse.co.uk"];
@@ -36,6 +38,13 @@ export const DIRECTORY: Record<string, SiteList> = {
   sports_investments: { major: ["tattersalls.com", "goffs.com", "businessesforsale.com"], specialist: ["ownaracehorse.co.uk", "myracehorse.com", "tifosy.com", "crowdcube.com"] },
 };
 
+// Energy infrastructure had no platforms of its own until the network gave it some.
+DIRECTORY.infrastructure_energy ??= { major: [], specialist: [] };
+for (const [category, list] of Object.entries(DIRECTORY)) {
+  const have = new Set([...list.major, ...list.specialist]);
+  list.specialist = [...list.specialist, ...scrapeTargets(category).filter((s) => !have.has(s))];
+}
+
 /** Older admin categories that draw on the same markets. Anything not here (stocks, funds, FX…) keeps its own research route. */
 export const ALIAS: Record<string, string> = {
   uk_property: "real_estate", property_opportunities: "real_estate", vehicles: "luxury_assets", memorabilia: "collectibles", music_royalties: "royalties",
@@ -67,7 +76,9 @@ export function siteOf(url: string): string | null {
   if (BUILT_IN.has(h)) return h;
   return h.split(".").slice(TWO_PART.test(h) ? -3 : -2).join(".");
 }
-const BUILT_IN = new Set(Object.values(DIRECTORY).flatMap((s) => [...s.major, ...s.specialist]));
+// Known businesses: every platform above and every confirmed source in the network, including the ones whose sites
+// turn away automated readers. Known means its company checks are skipped; financial categories still need a decision.
+const BUILT_IN = new Set([...Object.values(DIRECTORY).flatMap((s) => [...s.major, ...s.specialist]), ...NETWORK.flatMap((s) => (s.site ? [s.site] : []))]);
 export const builtIn = (site: string) => BUILT_IN.has(site);
 
 /** Takes n items from a list, moving along each time so that every site gets its turn. */

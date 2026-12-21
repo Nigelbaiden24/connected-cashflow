@@ -2,6 +2,7 @@
 // Arithmetic is done in dealPackage/finance.ts, never by the AI. Nothing here runs by itself.
 import { meteredFetch } from "./metered.ts";
 import { builtIn, FINANCIAL, siteOf } from "./sourcing/directory.ts";
+import { findSources, THEMES, type Role } from "./sourcing/network.ts";
 import { verifySite, type Hit } from "./sourcing/verify.ts";
 import { money, numbersIn, publicHttps } from "./dealPackage/content.ts";
 import { breakEven, cleanTerms, costsOf, forecast, growthRates, pct, priceRange, type Basis, type Change, type Comp } from "./dealPackage/finance.ts";
@@ -39,9 +40,24 @@ STRATEGY (how a return is made, and how to tell a good one)
 - The target is an average or above-average return after costs. Good buying matters most, so always give the highest price that would still reach the target. If the asking price is above it, say what to offer.
 - A good investment case names its evidence: why it is scarce, who wants it, what similar ones sold for, what pays during the hold, and how you get out. If the evidence isn't there, the case isn't made.
 
+SOURCING (where deals come from, and how to find more)
+- Three kinds of source. Originators find or control deals before they are advertised: the best route to off-market deals. Marketplaces and auctions list deals anyone can see: auction results are the strongest price evidence. Intermediaries, managers and associations (corporate finance houses, brokers, insolvency practitioners, fund managers, trade bodies) are people to approach for mandates, introductions and co-investment; they rarely publish their best deals.
+- sourcing_network holds over 200 known sources from the administrator's research, by category, role and theme (themes: ${THEMES.join(", ")}). Use it first to pick where to look and who to approach. A source with no address was named but not confirmed: look it up before relying on it. A "blocked" site is a real business whose site turns away automated readers: suggest a person visits or makes contact; don't keep trying to read it.
+- Don't stop at the list. Search the open web for deals and for new originators: the asset with "off-market", "private sale", "for sale by administrators", "joint venture", "investment opportunity", "seeking investment" or "portfolio sale"; trade press and auction calendars; insolvency practitioners' sale pages and Gazette notices for distressed sales; planning decisions for land with consent; Companies House filings for owners nearing retirement or firms raising money. Every new company goes through the website checks in save_deal, and anything financial needs the administrator's decision.
+- Wider strands worth working, each with its own risks: private credit and asset-backed lending, trade and receivables finance, litigation finance, insurance-linked investments and life settlements, aviation and shipping, battery storage, powered land and digital infrastructure, carbon credits, life-science and music royalties, sports clubs and media rights, business succession and management buy-outs.
+- Suggest an approach when it fits (for example an introduction to an originator with a brief of what we want), but never contact anyone yourself.
+
+LEGAL NATURE (check before calling anything an investment)
+- Owning a physical item outright, owning shares, holding a debt security and being in a pooled scheme are treated very differently. Fractional ownership can mean legal co-ownership, a beneficial interest, shares in a company or only a contract: find out which, and treat a pooled or fractional scheme as possibly a collective investment scheme.
+- Since 1 January 2021 the FCA has banned mass-marketing speculative mini-bonds to ordinary retail investors. Judge any note or bond by the issuer's ability to repay, not the advertised rate or "asset-backed" claim.
+- Capital-protected notes are regulated securities: protection usually applies only at maturity and depends on the issuer staying solvent.
+- Copy trading follows another person's trades, often in CFDs; where the investor doesn't control each trade it can be portfolio management. It is not an alternative asset.
+- A carbon credit is a certificate for a reduction or removal, not a share in the project. Whisky casks are not regulated as investments in themselves, which means less protection, not more safety: title, warehouse confirmation, storage, insurance and exit all need checking. A watch's or car's asking price is not proof it can be resold at that price.
+- Life settlements depend on premiums still to pay, mortality assumptions, servicing and jurisdiction. Litigation finance depends on case merits, duration and enforcement. Rent-to-rent is an operating agreement with a landlord, not ownership.
+
 HOW YOU WORK, for anything beyond a quick question
 1. Frame it: asset, budget, purpose, deadline. Ask one question only if the answer would change the research. Otherwise state your assumption and carry on.
-2. Look first at what FlowPulse already holds (opportunity_products, pipeline_pending_items), then use web_research with two or three differently worded queries, and read_web_page on the pages that matter. A search extract is a lead, not evidence.
+2. Look first at what FlowPulse already holds (opportunity_products, pipeline_pending_items) and at sourcing_network, then use web_research with two or three differently worded queries, and read_web_page on the pages that matter. A search extract is a lead, not evidence.
 3. Cross-check important claims with a second independent source. A seller's own page doesn't prove its price or authenticity.
 4. Price it with price_check, using real completed sales. Work out costs, predictions and break-even with project_returns. Never do this arithmetic yourself.
 5. Conclude: your view, your confidence, what would change your mind, and the next step.
@@ -76,6 +92,7 @@ const str = { type: "string" }, num = { type: "number" }, pos = { type: "number"
 const COST_FIELDS = { fee_pct: pos, fee_vat_pct: pos, delivery: pos, storage_year: pos, insurance_year: pos, servicing_year: pos, selling_pct: pos };
 export const EXPERT_TOOLS = [
   fn("web_research", "Search the live web with one to three differently worded queries. Returns titles, addresses and extracts to open with read_web_page.", { queries: { type: "array", items: str, minItems: 1, maxItems: 3 } }, ["queries"]),
+  fn("sourcing_network", "Known deal sources from the administrator's research: originators, marketplaces, auctions, intermediaries, managers, associations and data tools. Filter by category, role, theme or words. Their homepages can then be opened with read_web_page.", { category: { type: "string", enum: CATEGORIES }, role: { type: "string", enum: ["originator", "marketplace", "auction", "intermediary", "manager", "association", "intelligence"] }, theme: str, words: str }, []),
   fn("read_web_page", "Read one page found by web_research, stored in FlowPulse or given by the administrator.", { url: str, find: { type: "string", description: "Words to jump to on a long page" } }, ["url"]),
   fn("price_check", "Price range from comparable sales you have read. Returns the range, confidence and caveats.", { currency: str, asking_price: pos, comparables: { type: "array", minItems: 2, maxItems: 15, items: { type: "object", required: ["item", "price", "basis"], properties: { item: str, price: pos, date: { type: "string", description: "YYYY, YYYY-MM or YYYY-MM-DD" }, basis: { type: "string", enum: ["sold", "hammer", "dealer", "asking"] }, url: str } } } }, ["comparables"]),
   fn("project_returns", "Costs, break-even and low, middle and high cases over 1, 3 and 5 years. Give sourced price changes, at least two that each cover two years or more. Leave a cost out if you don't know it: the answer lists what's missing.", { price: pos, currency: str, ...COST_FIELDS, changes: { type: "array", maxItems: 12, items: { type: "object", required: ["what", "change_pct", "years"], properties: { what: str, change_pct: { ...num, description: "Total change over the period" }, years: pos, to_date: str, url: str } } } }, ["price", "changes"]),
@@ -121,6 +138,16 @@ export class ExpertSession {
         const lists = await Promise.all(qs.map((q: string) => this.search(q))), seen = new Set<string>(), results: Hit[] = [];
         for (let i = 0; i < 6; i++) for (const l of lists) { const h = l?.[i]; if (h && publicHttps(h.url) && !seen.has(h.url)) { seen.add(h.url); this.met.add(this.key(h.url)); results.push(h); } }
         return results.length ? { results } : { results, note: lists.every((l) => l === null) ? "The search service didn't answer, or today's limit is used up. Tell the administrator." : "Nothing came back. Try different words." };
+      }
+      case "sourcing_network": {
+        const role = ["originator", "marketplace", "auction", "intermediary", "manager", "association", "intelligence"].includes(a?.role) ? a.role as Role : undefined;
+        const found = findSources({ category: CATEGORIES.includes(a?.category) ? a.category : undefined, role, theme: a?.theme ? String(a.theme).slice(0, 60) : undefined, words: a?.words ? String(a.words).slice(0, 120) : undefined });
+        // Confirmed homepages may be opened, so the agent can go straight to a source's current deals.
+        for (const f of found) if (f.site && f.reads !== "blocked") this.met.add(this.key(`https://${f.site}`));
+        return found.length
+          ? { sources: found.map((f) => ({ name: f.name, role: f.role, ...(f.theme ? { theme: f.theme } : {}), website: f.site ? `https://${f.site}` : null, ...(f.site ? {} : { address: "not confirmed: look it up first" }), ...(f.reads === "blocked" ? { reading: "turns away automated readers: a person should visit" } : {}), about: f.note })),
+              note: "Known to the market is not the same as sound: every deal still needs its own evidence and checks." }
+          : { sources: [], note: "No known source matches. Search the open web for originators and listings instead." };
       }
       case "read_web_page": {
         const url = publicHttps(a?.url); if (!url) return { error: "That isn't a public web address." };
