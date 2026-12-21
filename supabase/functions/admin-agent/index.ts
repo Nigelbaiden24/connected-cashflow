@@ -279,7 +279,7 @@ function describe(name: string, a: any): string {
     case "set_sourcing_site": return `Set ${a.site} to ${a.status}`;
     case "run_analyst_pipeline": return `Run the analyst pipeline${a.stages?.length ? ` (${a.stages.join(", ")})` : ""} now (uses credits)`;
     case "set_schedule_enabled": return `${a.enabled ? "Enable" : "Disable"} ${a.kind} schedule ${a.key}`;
-    case "approve_pending_item": return `Approve deal ${a.item_id} and post it to the Stanford Berkswell opportunities page`;
+    case "approve_pending_item": return `Approve deal ${a.item_id}, post it to the Stanford Berkswell opportunities page and start its 43-document folder (uses AI credits)`;
     case "reject_pending_item": return `Reject pipeline item ${a.item_id}`;
     case "set_report_status": return `Set research report ${a.report_id} to ${a.status}${a.status === "promoted" ? " (publishes it)" : ""}`;
     case "generate_research_report": return `Generate a ${a.asset_type} research report on "${a.topic}"${a.ticker ? ` (${a.ticker})` : ""} as a draft (uses credits)`;
@@ -355,7 +355,10 @@ async function runAction(sb: SupabaseClient, name: string, a: any, auth: string,
       });
       if (error) throw error;
       if ((data as any)?.ok === false) throw new Error((data as any)?.error ?? "Could not promote");
-      return held ? { ...(data as any), note: "Approved, but not posted: this is a regulated type of investment. Post it from Deals, Not on the site, after confirming clearance." } : data;
+      if (held) return { ...(data as any), note: "Approved, but not posted: this is a regulated type of investment. Post it from Deals, Not on the site, after confirming clearance. Its folder is made once it is posted." };
+      // Posted to the Opportunities page, so its folder of 43 documents is started now (the user's rule, 2026-12-21).
+      const id = (data as any)?.id, folder = id ? await callFunction("deal-package", { opportunity_id: id }, auth).catch((e) => ({ error: String((e as Error).message ?? e) })) : null;
+      return { ...(data as any), folder: folder && !(folder as any).error ? "started: it takes a few minutes and gets its own ID number" : `not started: ${(folder as any)?.error ?? "no deal id came back"}` };
     }
     case "reject_pending_item": {
       const { data, error } = await sb.from("pipeline_pending_items")

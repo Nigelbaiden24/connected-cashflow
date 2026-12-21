@@ -19,6 +19,10 @@ import { toXlsx, toZip } from "../_shared/dealPackage/sheet.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
+// Folders are made only for deals approved for the Stanford Berkswell Opportunities page (user's rule, 2026-12-21).
+const SITE = "stanford-berkswell";
+const approvedForSite = (d: { status?: string | null; platform?: string | null } | null) => d?.status === "active" && d?.platform === SITE;
+const NOT_APPROVED = "Folders are made only for deals approved for the Opportunities page. Approve it in Agent and deals first: approving starts its folder.";
 const FN = "deal-package", BUCKET = "deal-packages", STUCK_MS = 10 * 60_000, RETRY_MS = 30 * 60_000, MAX_TRIES = 3;
 const MIME: Record<string, string> = {
   pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -37,8 +41,13 @@ async function nextQueued(sb: Db): Promise<any | null> {
   const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
   const { data } = await sb.from("deal_packages").select("*").eq("trigger_kind", "auto").lt("attempts", MAX_TRIES)
     .or(`status.eq.queued,and(status.eq.building,updated_at.lt.${ago(STUCK_MS)}),and(status.eq.failed,updated_at.lt.${ago(RETRY_MS)})`)
-    .order("created_at").limit(1);
-  return data?.[0] ? await claim(sb, data[0], false) : null;
+    .order("created_at").limit(25);
+  // A queued folder waits until its deal is approved for the Opportunities page.
+  const ids = ((data ?? []) as any[]).map((r) => r.opportunity_id);
+  const { data: deals } = ids.length ? await sb.from("opportunity_products").select("id,status,platform").in("id", ids) : { data: [] };
+  const ok = new Set(((deals ?? []) as any[]).filter(approvedForSite).map((d) => d.id));
+  const row = ((data ?? []) as any[]).find((r) => ok.has(r.opportunity_id));
+  return row ? await claim(sb, row, false) : null;
 }
 
 async function readPage(url: string): Promise<string | null> {
@@ -229,6 +238,9 @@ Deno.serve(async (req) => {
     if (body.opportunity_id) {
       if (!trusted) return json({ error: "Sign in as an admin to create a folder." }, caller.kind === "user" ? 403 : 401);
       if (!/^[0-9a-f-]{36}$/i.test(String(body.opportunity_id))) return json({ error: "Unknown deal." }, 400);
+      const { data: deal } = await sb.from("opportunity_products").select("status,platform").eq("id", body.opportunity_id).maybeSingle();
+      if (!deal) return json({ error: "Unknown deal." }, 404);
+      if (!approvedForSite(deal)) return json({ error: NOT_APPROVED }, 409);
       await sb.from("deal_packages").upsert({ opportunity_id: body.opportunity_id }, { onConflict: "opportunity_id", ignoreDuplicates: true });
       const { data: row, error } = await sb.from("deal_packages").select("*").eq("opportunity_id", body.opportunity_id).maybeSingle();
       if (error || !row) return json({ error: "The folder could not be started. Check that the deal still exists and the database update has been applied." }, 400);

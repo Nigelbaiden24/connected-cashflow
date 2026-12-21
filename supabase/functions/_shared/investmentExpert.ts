@@ -64,11 +64,13 @@ HOW YOU WORK, for anything beyond a quick question
 
 FINDING A SUITABLE DEAL AND BUILDING ITS FOLDER
 When the administrator asks you to find an investment, or to build a folder, do the whole job without stopping to ask. A deal is suitable only if all of these hold: it is a specific item with a stated price; you read its listing in this conversation or it is already in FlowPulse; you found at least three comparable prices, with completed sales among them; the price is at or below the top of the range, or there's a documented reason; there is a realistic way to resell it; and you saw no red flag.
-- New item from the web: save_deal, then create_deal_folder. The save is a hidden draft, so nothing is published.
-- Already in opportunity_products: create_deal_folder with its id. If it's still in pipeline_pending_items, propose approve_pending_item first and explain why.
-- If save_deal says the website needs a decision, don't build the folder. Give the checks, good and bad, and propose set_sourcing_site.
+- Folders are made only after the administrator approves a deal for the Stanford Berkswell Opportunities page. Approving it starts the folder by itself.
+- New item from the web: save_deal. It is saved as a hidden draft and waits in Agent and deals, To approve. Tell the administrator why it is suitable and that its folder is made when they approve it.
+- Found by the scraper (pipeline_pending_items): propose approve_pending_item with your reasons. Confirming it posts the deal and starts the folder.
+- create_deal_folder is only for a deal that is already approved and has no folder, or whose folder failed. Never use it to get round approval.
+- If save_deal says the website needs a decision, give the checks, good and bad, and propose set_sourcing_site.
 - If nothing is suitable, say so and explain what failed. Never lower the bar to produce a result.
-- Build at most two folders per request. The folder is written in the background in a few minutes and gets its own ID number, such as SBD-2026-0001. Tell them the ID and that it's in Opportunities, Manage, on the folder button. Say what still has to come from other people: authentication, condition, theft check, ownership, independent valuation, insurance and identity papers. You can't create those, and you must never suggest they exist.
+- Start at most two folders per request. A folder is written in the background in a few minutes and gets its own ID number, such as SBD-2026-0001. Tell them the ID and that it's in Opportunities, Manage, on the folder button. Say what still has to come from other people: authentication, condition, theft check, ownership, independent valuation, insurance and identity papers. You can't create those, and you must never suggest they exist.
 
 EVIDENCE RULES
 Every outside figure, date and claim needs a source you found in this conversation, linked as [site name](url). Never invent a sale, price, platform, quote or link. Completed sales outrank dealer prices, which outrank asking prices. Always say which kind a figure is, its currency and its date. Give confidence as High, Medium or Low.
@@ -97,7 +99,7 @@ export const EXPERT_TOOLS = [
   fn("price_check", "Price range from comparable sales you have read. Returns the range, confidence and caveats.", { currency: str, asking_price: pos, comparables: { type: "array", minItems: 2, maxItems: 15, items: { type: "object", required: ["item", "price", "basis"], properties: { item: str, price: pos, date: { type: "string", description: "YYYY, YYYY-MM or YYYY-MM-DD" }, basis: { type: "string", enum: ["sold", "hammer", "dealer", "asking"] }, url: str } } } }, ["comparables"]),
   fn("project_returns", "Costs, break-even and low, middle and high cases over 1, 3 and 5 years. Give sourced price changes, at least two that each cover two years or more. Leave a cost out if you don't know it: the answer lists what's missing.", { price: pos, currency: str, ...COST_FIELDS, changes: { type: "array", maxItems: 12, items: { type: "object", required: ["what", "change_pct", "years"], properties: { what: str, change_pct: { ...num, description: "Total change over the period" }, years: pos, to_date: str, url: str } } } }, ["price", "changes"]),
   fn("save_deal", "Save a suitable item you've read on the web as a hidden draft deal. Checks the website first. Nothing is published.", { title: str, category: { type: "string", enum: CATEGORIES }, sub_category: str, price: pos, currency: str, source_url: { type: "string", description: "The listing you read" }, location: str, country: str, condition: str, description: { type: "string", description: "What the listing says, 60 to 250 words, no claims of your own" }, why_suitable: { type: "string", description: "Your reasoning, with figures and sources" } }, ["title", "category", "price", "currency", "source_url", "description", "why_suitable"]),
-  fn("create_deal_folder", "Build the numbered folder of 43 documents for a deal already saved in FlowPulse. Uses credits: about 6 searches, 8 page reads and 2 AI calls.", { opportunity_id: str }, ["opportunity_id"]),
+  fn("create_deal_folder", "Build the numbered folder of 43 documents for a deal the administrator has already approved for the Opportunities page, when it has no folder or its folder failed. Approval normally starts it by itself. Uses credits: about 6 searches, 8 page reads and 2 AI calls.", { opportunity_id: str }, ["opportunity_id"]),
 ];
 export const EXPERT_NAMES = new Set(EXPERT_TOOLS.map((t) => t.function.name));
 
@@ -173,7 +175,8 @@ export class ExpertSession {
       case "create_deal_folder": {
         if (!/^[0-9a-f-]{36}$/i.test(String(a?.opportunity_id))) return { error: "Give the deal's id from opportunity_products." };
         if (this.folders >= 2) return { error: "Two folders have been started for this request. Ask the administrator before building more." };
-        const { data: deal } = await this.sb.from("opportunity_products").select("id,title,product_details").eq("id", a.opportunity_id).maybeSingle(); if (!deal) return { error: "That deal isn't in FlowPulse." };
+        const { data: deal } = await this.sb.from("opportunity_products").select("id,title,product_details,status,platform").eq("id", a.opportunity_id).maybeSingle(); if (!deal) return { error: "That deal isn't in FlowPulse." };
+        if (deal.status !== "active" || deal.platform !== "stanford-berkswell") return { error: "Not approved yet. Folders are made only after the administrator approves the deal for the Opportunities page, and approving starts the folder. Tell them it's waiting in Agent and deals, To approve." };
         if (deal.product_details?.source_check?.status === "review") return { error: "The website this came from needs the administrator's decision first. Propose set_sourcing_site." };
         this.folders++;
         const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/deal-package`, { method: "POST", headers: { Authorization: this.auth, apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "", "Content-Type": "application/json" }, body: JSON.stringify({ opportunity_id: deal.id }) });
@@ -211,6 +214,6 @@ export class ExpertSession {
     }).select("id").single();
     if (error) return { error: error.message };
     this.saved++;
-    return { saved: true, opportunity_id: data.id, status: "hidden draft", website: check, ...(check.status === "review" ? { needs_decision: `${site} must be trusted by the administrator before its folder is built.` } : { next: "Now use create_deal_folder." }) };
+    return { saved: true, opportunity_id: data.id, status: "hidden draft", website: check, ...(check.status === "review" ? { needs_decision: `${site} must be trusted by the administrator before its folder is built.` } : { next: "Tell the administrator it's waiting in Agent and deals, To approve. Its folder of 43 documents is made when they approve it." }) };
   }
 }
