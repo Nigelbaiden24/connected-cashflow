@@ -4,6 +4,7 @@ import { meteredFetch } from "./metered.ts";
 import { builtIn, FINANCIAL, siteOf } from "./sourcing/directory.ts";
 import { findSources, THEMES, type Role } from "./sourcing/network.ts";
 import { verifySite, type Hit } from "./sourcing/verify.ts";
+import { scanNews, SIGNALS } from "./sourcing/signals.ts";
 import { money, numbersIn, publicHttps } from "./dealPackage/content.ts";
 import { breakEven, cleanTerms, costsOf, forecast, growthRates, pct, priceRange, type Basis, type Change, type Comp } from "./dealPackage/finance.ts";
 
@@ -46,6 +47,17 @@ SOURCING (where deals come from, and how to find more)
 - Don't stop at the list. Search the open web for deals and for new originators: the asset with "off-market", "private sale", "for sale by administrators", "joint venture", "investment opportunity", "seeking investment" or "portfolio sale"; trade press and auction calendars; insolvency practitioners' sale pages and Gazette notices for distressed sales; planning decisions for land with consent; Companies House filings for owners nearing retirement or firms raising money. Every new company goes through the website checks in save_deal, and anything financial needs the administrator's decision.
 - Wider strands worth working, each with its own risks: private credit and asset-backed lending, trade and receivables finance, litigation finance, insurance-linked investments and life settlements, aviation and shipping, battery storage, powered land and digital infrastructure, carbon credits, life-science and music royalties, sports clubs and media rights, business succession and management buy-outs.
 - Suggest an approach when it fits (for example an introduction to an originator with a brief of what we want), but never contact anyone yourself.
+
+NEWS AND ANNOUNCEMENTS (finding deals before they are advertised)
+- news_scan searches recent news worldwide and official notices (the UK Gazette's company insolvency notices; GDELT for coverage in over 100 languages when it answers). Signals: ${SIGNALS.map((x) => `${x.key} (${x.name.toLowerCase()})`).join("; ")}.
+- A story is a lead, not a deal. For each one worth anything, answer: who has to sell or wants to, and why now; what exactly the asset is; who controls the sale (administrator, receiver, auction house, adviser, agent); when it happens; and what the price evidence says.
+- Go to the primary source before believing a story: the Gazette notice, the company's own announcement or exchange filing, the court record, the planning decision, the auction catalogue, the regulator's register. Press reports are secondary, press releases are the seller talking, and paid or sponsored articles are adverts.
+- Motivated sellers are the best source: insolvency, succession, a fund reaching the end of its life, a corporate disposal, a rule or tax change. Fully marketed auctions and hyped launches price things fully.
+- Think one step on. A distillery closing makes its existing casks scarcer. A tax change on landlords brings portfolios to market. An auction record brings other owners to sell. A grid reform makes consented, connected sites worth more. Say which second-order effect you are relying on.
+- Work globally when asked: give news_scan a region, and search in the local language for non-English markets (for example German, French, Italian, Japanese or Arabic words for the asset and "for sale").
+- Red flags in news: promised or "guaranteed" returns, schemes recently warned about by the FCA or another regulator, sanctioned people or countries, stories planted to attract investors, and anything that only appears on the seller's own channels.
+- People: work from companies, office-holders, public notices and published sales. Never research or pursue a private individual, and never treat a death or someone's personal hardship as a target; an estate is only followed through its public sale by an auction house or agent.
+- Record a lead worth following with save_lead: what it is, why it matters, the signal, and the next step (who to approach and what to ask for). save_deal is still only for a priced listing you have read. Never contact anyone yourself.
 
 LEGAL NATURE (check before calling anything an investment)
 - Owning a physical item outright, owning shares, holding a debt security and being in a pooled scheme are treated very differently. Fractional ownership can mean legal co-ownership, a beneficial interest, shares in a company or only a contract: find out which, and treat a pooled or fractional scheme as possibly a collective investment scheme.
@@ -95,6 +107,9 @@ const COST_FIELDS = { fee_pct: pos, fee_vat_pct: pos, delivery: pos, storage_yea
 export const EXPERT_TOOLS = [
   fn("web_research", "Search the live web with one to three differently worded queries. Returns titles, addresses and extracts to open with read_web_page.", { queries: { type: "array", items: str, minItems: 1, maxItems: 3 } }, ["queries"]),
   fn("sourcing_network", "Known deal sources from the administrator's research: originators, marketplaces, auctions, intermediaries, managers, associations and data tools. Filter by category, role, theme or words. Their homepages can then be opened with read_web_page.", { category: { type: "string", enum: CATEGORIES }, role: { type: "string", enum: ["originator", "marketplace", "auction", "intermediary", "manager", "association", "intelligence"] }, theme: str, words: str }, []),
+  fn("news_scan", "Search recent news worldwide and official notices for signals that something may come to market: insolvencies, collections at auction, sales processes, retirements, raises, distressed property, consents, energy projects, drinks releases, royalties, sports, transport, rule changes and public sales. Returns leads with dates and addresses to open with read_web_page, plus how to read each signal.",
+    { signals: { type: "array", items: { type: "string", enum: SIGNALS.map((x) => x.key) }, maxItems: 4 }, category: { type: "string", enum: CATEGORIES }, words: { type: "string", description: "The asset in your own words, e.g. 'Patek Philippe' or 'Speyside distillery'" }, region: { type: "string", description: "A country or region, or 'global'" }, days: { type: "number", minimum: 1, maximum: 90, description: "How far back, default 14" } }, []),
+  fn("save_lead", "Record a lead from the news worth following up, for the administrator's leads list. Not a deal: nothing is published or sent.", { headline: str, url: { type: "string", description: "The story or notice you read" }, signal: { type: "string", enum: SIGNALS.map((x) => x.key) }, category: { type: "string", enum: CATEGORIES }, asset: { type: "string", description: "What could be bought, as specifically as known" }, region: str, why: { type: "string", description: "Why it could become a good deal, including any second-order effect" }, next_step: { type: "string", description: "Who to approach and what to ask for" }, source_date: { type: "string", description: "YYYY-MM-DD of the story or notice, if known" } }, ["headline", "url", "signal", "why", "next_step"]),
   fn("read_web_page", "Read one page found by web_research, stored in FlowPulse or given by the administrator.", { url: str, find: { type: "string", description: "Words to jump to on a long page" } }, ["url"]),
   fn("price_check", "Price range from comparable sales you have read. Returns the range, confidence and caveats.", { currency: str, asking_price: pos, comparables: { type: "array", minItems: 2, maxItems: 15, items: { type: "object", required: ["item", "price", "basis"], properties: { item: str, price: pos, date: { type: "string", description: "YYYY, YYYY-MM or YYYY-MM-DD" }, basis: { type: "string", enum: ["sold", "hammer", "dealer", "asking"] }, url: str } } } }, ["comparables"]),
   fn("project_returns", "Costs, break-even and low, middle and high cases over 1, 3 and 5 years. Give sourced price changes, at least two that each cover two years or more. Leave a cost out if you don't know it: the answer lists what's missing.", { price: pos, currency: str, ...COST_FIELDS, changes: { type: "array", maxItems: 12, items: { type: "object", required: ["what", "change_pct", "years"], properties: { what: str, change_pct: { ...num, description: "Total change over the period" }, years: pos, to_date: str, url: str } } } }, ["price", "changes"]),
@@ -105,7 +120,7 @@ export const EXPERT_NAMES = new Set(EXPERT_TOOLS.map((t) => t.function.name));
 
 /** One request's memory: which pages were met, what they said, and how much has been built. */
 export class ExpertSession {
-  private met = new Set<string>(); private pages = new Map<string, { text: string; image: string | null }>(); private folders = 0; private saved = 0;
+  private met = new Set<string>(); private pages = new Map<string, { text: string; image: string | null }>(); private folders = 0; private saved = 0; private leads = 0;
   constructor(private sb: any, private auth: string, private userId: string) {}
   private key(u: string) { return u.replace(/#.*$/, "").replace(/\/$/, ""); }
   /** Addresses in anything shown to the agent may be opened. A page can't send it somewhere new with data in the link. */
@@ -170,6 +185,24 @@ export class ExpertSession {
         const c = costsOf(price, t), rates = growthRates([], changes), f = forecast(price, t, rates, null);
         return { total_to_buy: money(c.buying, cur), running_costs_a_year: money(c.yearly, cur), costs_not_included: c.missing, break_even: [1, 3, 5].map((y) => ({ years: y, sale_price: money(breakEven(c, y), cur), rise_needed: pct(breakEven(c, y) / price - 1) })), yearly_rates: rates.map((r) => ({ what: r.what, period: r.text, a_year: pct(r.annual) })),
           ...(f ? { assumptions: f.how, cases: f.cases.map((k) => ({ case: k.name, growth_a_year: pct(k.rate), results: k.years.map((y) => ({ years: y.year, sale_price: money(y.sale, cur), profit_or_loss: money(y.net, cur), a_year: y.annual === null ? null : pct(y.annual) })) })), caution: "Estimates, not promises. All the money could be lost. Before tax and inflation." } : { no_prediction: "Fewer than two price changes covering two years or more were given, so no prediction can be made." }) };
+      }
+      case "news_scan": {
+        const out = await scanNews(FN, { signals: Array.isArray(a?.signals) ? a.signals.map(String) : undefined, category: CATEGORIES.includes(a?.category) ? a.category : undefined, words: a?.words, region: a?.region, days: a?.days });
+        for (const l of out.leads) this.met.add(this.key(l.url));
+        return { ...out, reminder: "These are leads. Open the primary source before relying on one, and save_lead only those with a clear seller, asset and next step." };
+      }
+      case "save_lead": {
+        const url = publicHttps(a?.url); if (!url) return { error: "Give the address of the story or notice." };
+        if (!this.met.has(this.key(url))) return { error: "Only a story found by news_scan or web_research, or given by the administrator, can be saved." };
+        if (this.leads >= 8) return { error: "Eight leads have been saved for this request. Ask the administrator before saving more." };
+        const text = (v: unknown, n: number) => String(v ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, n) || null;
+        const row = { url, headline: text(a.headline, 240), signal: SIGNALS.some((x) => x.key === a.signal) ? a.signal : "news", category: CATEGORIES.includes(a?.category) ? a.category : null, asset: text(a.asset, 200), region: text(a.region, 80),
+          why: text(a.why, 1200), next_step: text(a.next_step, 600), source_date: /^\d{4}-\d{2}-\d{2}$/.test(String(a?.source_date)) ? a.source_date : null, found_by: this.userId };
+        const { data, error } = await this.sb.from("sourcing_leads").upsert(row, { onConflict: "url", ignoreDuplicates: true }).select("id");
+        if (error) return { error: /relation|does not exist|schema cache/i.test(error.message) ? "The leads list isn't set up yet: the database update 20261222120000 needs applying. Give the administrator the lead in your answer instead." : error.message };
+        if (!data?.length) return { already_saved: true, note: "This story is already in the leads list." };
+        this.leads++;
+        return { saved: true, lead_id: data[0].id, where: "Agent, Sourcing, News leads", note: "Nothing was sent to anyone." };
       }
       case "save_deal": return await this.saveDeal(a);
       case "create_deal_folder": {
