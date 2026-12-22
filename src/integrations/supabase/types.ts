@@ -4888,6 +4888,7 @@ export type Database = {
           hero_image_url: string | null
           html_content: string
           id: string
+          intelligence: Json | null
           page_count: number
           pages: NonNullable<Json>
           pdf_path: string | null
@@ -4895,8 +4896,10 @@ export type Database = {
           preview_images_at: string | null
           promoted_at: string | null
           promoted_by: string | null
+          quality_score: number | null
           reading_time_minutes: number | null
           report_date: string
+          report_type: string | null
           slug: string
           sources: Json | null
           status: string
@@ -4916,6 +4919,7 @@ export type Database = {
           hero_image_url?: string | null
           html_content: string
           id?: string
+          intelligence?: Json | null
           page_count?: number
           pages?: NonNullable<Json>
           pdf_path?: string | null
@@ -4923,8 +4927,10 @@ export type Database = {
           preview_images_at?: string | null
           promoted_at?: string | null
           promoted_by?: string | null
+          quality_score?: number | null
           reading_time_minutes?: number | null
           report_date?: string
+          report_type?: string | null
           slug: string
           sources?: Json | null
           status?: string
@@ -4943,6 +4949,7 @@ export type Database = {
           hero_image_url?: string | null
           html_content?: string
           id?: string
+          intelligence?: Json | null
           page_count?: number
           pages?: NonNullable<Json>
           pdf_path?: string | null
@@ -4950,8 +4957,10 @@ export type Database = {
           preview_images_at?: string | null
           promoted_at?: string | null
           promoted_by?: string | null
+          quality_score?: number | null
           reading_time_minutes?: number | null
           report_date?: string
+          report_type?: string | null
           slug?: string
           sources?: Json | null
           status?: string
