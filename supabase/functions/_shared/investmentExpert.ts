@@ -5,6 +5,8 @@ import { builtIn, FINANCIAL, siteOf } from "./sourcing/directory.ts";
 import { findSources, THEMES, type Role } from "./sourcing/network.ts";
 import { verifySite, type Hit } from "./sourcing/verify.ts";
 import { scanNews, SIGNALS } from "./sourcing/signals.ts";
+import { crawledPage, ebaySold, linkedinCompany, linkedinPost } from "./apify.ts";
+import { apifyReady, apifyRun, postedWithin } from "./apifySource.ts";
 import { money, numbersIn, publicHttps } from "./dealPackage/content.ts";
 import { breakEven, cleanTerms, costsOf, forecast, growthRates, pct, priceRange, type Basis, type Change, type Comp } from "./dealPackage/finance.ts";
 
@@ -59,6 +61,13 @@ NEWS AND ANNOUNCEMENTS (finding deals before they are advertised)
 - People: work from companies, office-holders, public notices and published sales. Never research or pursue a private individual, and never treat a death or someone's personal hardship as a target; an estate is only followed through its public sale by an auction house or agent.
 - Record a lead worth following with save_lead: what it is, why it matters, the signal, and the next step (who to approach and what to ask for). save_deal is still only for a priced listing you have read. Never contact anyone yourself.
 
+APIFY (paid extra sources, when the administrator has switched them on)
+- apify_source reaches places the free tools can't: public LinkedIn posts (linkedin_posts), LinkedIn company pages (linkedin_company), completed eBay sales (ebay_sold) and websites read_web_page can't open, such as ones built with JavaScript (crawl_site). Each run costs money and counts against a daily limit, so use the free tools first and Apify when they fall short. At most four runs per request.
+- LinkedIn posts are where administrators, insolvency practitioners, auction houses, dealers, family offices and companies announce sales, appointments, closures, collections and deals, often before the press. Search with the asset and the signal in the words people use in such posts ("appointed administrators" distillery; "private collection" watches "for sale"; "portfolio sale"). news_scan can add LinkedIn posts with include_linkedin.
+- A LinkedIn post is a lead, like a news story: go to the primary source before relying on it. Work from what companies and office-holders publish. Never profile or pursue the individual who posted: FlowPulse never uses Apify for data about people.
+- linkedin_company checks a seller or originator is real: size, founding year, website and headquarters, beside Companies House and verifySite. A company page that doesn't match its website or register entry is a red flag.
+- ebay_sold returns completed sales only (each a real price, with date and condition): good comparables for price_check with basis "sold" for mass-market collectables, cards, coins, watches and handbags. Exclude parts, replicas, lots and listings that don't match the exact item, and say eBay prices are mostly private sellers'. For high-value pieces, auction results still outrank eBay.
+
 LEGAL NATURE (check before calling anything an investment)
 - Owning a physical item outright, owning shares, holding a debt security and being in a pooled scheme are treated very differently. Fractional ownership can mean legal co-ownership, a beneficial interest, shares in a company or only a contract: find out which, and treat a pooled or fractional scheme as possibly a collective investment scheme.
 - Since 1 January 2021 the FCA has banned mass-marketing speculative mini-bonds to ordinary retail investors. Judge any note or bond by the issuer's ability to repay, not the advertised rate or "asset-backed" claim.
@@ -108,8 +117,12 @@ export const EXPERT_TOOLS = [
   fn("web_research", "Search the live web with one to three differently worded queries. Returns titles, addresses and extracts to open with read_web_page.", { queries: { type: "array", items: str, minItems: 1, maxItems: 3 } }, ["queries"]),
   fn("sourcing_network", "Known deal sources from the administrator's research: originators, marketplaces, auctions, intermediaries, managers, associations and data tools. Filter by category, role, theme or words. Their homepages can then be opened with read_web_page.", { category: { type: "string", enum: CATEGORIES }, role: { type: "string", enum: ["originator", "marketplace", "auction", "intermediary", "manager", "association", "intelligence"] }, theme: str, words: str }, []),
   fn("news_scan", "Search recent news worldwide and official notices for signals that something may come to market: insolvencies, collections at auction, sales processes, retirements, raises, distressed property, consents, energy projects, drinks releases, royalties, sports, transport, rule changes and public sales. Returns leads with dates and addresses to open with read_web_page, plus how to read each signal.",
-    { signals: { type: "array", items: { type: "string", enum: SIGNALS.map((x) => x.key) }, maxItems: 4 }, category: { type: "string", enum: CATEGORIES }, words: { type: "string", description: "The asset in your own words, e.g. 'Patek Philippe' or 'Speyside distillery'" }, region: { type: "string", description: "A country or region, or 'global'" }, days: { type: "number", minimum: 1, maximum: 90, description: "How far back, default 14" } }, []),
+    { signals: { type: "array", items: { type: "string", enum: SIGNALS.map((x) => x.key) }, maxItems: 4 }, category: { type: "string", enum: CATEGORIES }, words: { type: "string", description: "The asset in your own words, e.g. 'Patek Philippe' or 'Speyside distillery'" }, region: { type: "string", description: "A country or region, or 'global'" }, include_linkedin: { type: "boolean", description: "Also search public LinkedIn posts through Apify (paid; only when switched on)" }, days: { type: "number", minimum: 1, maximum: 90, description: "How far back, default 14" } }, []),
   fn("save_lead", "Record a lead from the news worth following up, for the administrator's leads list. Not a deal: nothing is published or sent.", { headline: str, url: { type: "string", description: "The story or notice you read" }, signal: { type: "string", enum: SIGNALS.map((x) => x.key) }, category: { type: "string", enum: CATEGORIES }, asset: { type: "string", description: "What could be bought, as specifically as known" }, region: str, why: { type: "string", description: "Why it could become a good deal, including any second-order effect" }, next_step: { type: "string", description: "Who to approach and what to ask for" }, source_date: { type: "string", description: "YYYY-MM-DD of the story or notice, if known" } }, ["headline", "url", "signal", "why", "next_step"]),
+  fn("apify_source", "Paid extra sources through Apify, when switched on: linkedin_posts (public LinkedIn posts announcing sales, administrations, collections, closures or deals), linkedin_company (company pages by LinkedIn address or name: size, founded, website, headquarters), ebay_sold (completed eBay sales with real prices) or crawl_site (read a website read_web_page can't). Each run costs money: use the free tools first.",
+    { source: { type: "string", enum: ["linkedin_posts", "linkedin_company", "ebay_sold", "crawl_site"] }, queries: { type: "array", items: str, maxItems: 3, description: "Search words (posts, eBay) or company names" },
+      urls: { type: "array", items: str, maxItems: 5, description: "LinkedIn company addresses, or a website already found (crawl_site)" }, ebay_site: { type: "string", enum: ["ebay.co.uk", "ebay.com", "ebay.de", "ebay.fr", "ebay.it", "ebay.es", "ebay.com.au", "ebay.ca"] },
+      days: { type: "number", minimum: 1, maximum: 365 }, max: { type: "number", minimum: 1, maximum: 60 } }, ["source"]),
   fn("read_web_page", "Read one page found by web_research, stored in FlowPulse or given by the administrator.", { url: str, find: { type: "string", description: "Words to jump to on a long page" } }, ["url"]),
   fn("price_check", "Price range from comparable sales you have read. Returns the range, confidence and caveats.", { currency: str, asking_price: pos, comparables: { type: "array", minItems: 2, maxItems: 15, items: { type: "object", required: ["item", "price", "basis"], properties: { item: str, price: pos, date: { type: "string", description: "YYYY, YYYY-MM or YYYY-MM-DD" }, basis: { type: "string", enum: ["sold", "hammer", "dealer", "asking"] }, url: str } } } }, ["comparables"]),
   fn("project_returns", "Costs, break-even and low, middle and high cases over 1, 3 and 5 years. Give sourced price changes, at least two that each cover two years or more. Leave a cost out if you don't know it: the answer lists what's missing.", { price: pos, currency: str, ...COST_FIELDS, changes: { type: "array", maxItems: 12, items: { type: "object", required: ["what", "change_pct", "years"], properties: { what: str, change_pct: { ...num, description: "Total change over the period" }, years: pos, to_date: str, url: str } } } }, ["price", "changes"]),
@@ -120,7 +133,7 @@ export const EXPERT_NAMES = new Set(EXPERT_TOOLS.map((t) => t.function.name));
 
 /** One request's memory: which pages were met, what they said, and how much has been built. */
 export class ExpertSession {
-  private met = new Set<string>(); private pages = new Map<string, { text: string; image: string | null }>(); private folders = 0; private saved = 0; private leads = 0;
+  private met = new Set<string>(); private pages = new Map<string, { text: string; image: string | null }>(); private folders = 0; private saved = 0; private leads = 0; private apifyRuns = 0;
   constructor(private sb: any, private auth: string, private userId: string) {}
   private key(u: string) { return u.replace(/#.*$/, "").replace(/\/$/, ""); }
   /** Addresses in anything shown to the agent may be opened. A page can't send it somewhere new with data in the link. */
@@ -189,7 +202,14 @@ export class ExpertSession {
       case "news_scan": {
         const out = await scanNews(FN, { signals: Array.isArray(a?.signals) ? a.signals.map(String) : undefined, category: CATEGORIES.includes(a?.category) ? a.category : undefined, words: a?.words, region: a?.region, days: a?.days });
         for (const l of out.leads) this.met.add(this.key(l.url));
-        return { ...out, reminder: "These are leads. Open the primary source before relying on one, and save_lead only those with a clear seller, asset and next step." };
+        let linkedin: unknown;
+        if (a?.include_linkedin === true) {
+          const sig = SIGNALS.filter((x) => (Array.isArray(a?.signals) ? a.signals : []).includes(x.key)).slice(0, 2);
+          const words = String(a?.words ?? "").replace(/\S+@\S+/g, "").trim().slice(0, 60);
+          const queries = (sig.length ? sig.map((x) => `${x.phrases[0]}${words ? ` ${words}` : ""}`) : [words]).filter((q) => q.length > 2).slice(0, 2);
+          linkedin = queries.length ? await this.apify({ source: "linkedin_posts", queries, days: a?.days ?? 30, max: 20 }) : { note: "Give words or signals to search LinkedIn posts." };
+        }
+        return { ...out, ...(linkedin ? { linkedin } : {}), reminder: "These are leads. Open the primary source before relying on one, and save_lead only those with a clear seller, asset and next step." };
       }
       case "save_lead": {
         const url = publicHttps(a?.url); if (!url) return { error: "Give the address of the story or notice." };
@@ -204,6 +224,7 @@ export class ExpertSession {
         this.leads++;
         return { saved: true, lead_id: data[0].id, where: "Agent, Sourcing, News leads", note: "Nothing was sent to anyone." };
       }
+      case "apify_source": return await this.apify(a);
       case "save_deal": return await this.saveDeal(a);
       case "create_deal_folder": {
         if (!/^[0-9a-f-]{36}$/i.test(String(a?.opportunity_id))) return { error: "Give the deal's id from opportunity_products." };
@@ -218,6 +239,57 @@ export class ExpertSession {
       }
     }
     return { error: `Unknown tool ${name}` };
+  }
+
+  /** One Apify run for the agent: checked, logged and capped in apifySource.ts; at most four per request. */
+  private async apify(a: any): Promise<unknown> {
+    const src = String(a?.source ?? ""), clean = (v: unknown) => String(v ?? "").replace(/\S+@\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 150);
+    const queries = (Array.isArray(a?.queries) ? a.queries : []).map(clean).filter((q: string) => q.length > 2).slice(0, 3);
+    const days = Math.max(1, Math.min(365, Number(a?.days) || 30)), max = Math.max(1, Math.min(60, Number(a?.max) || 20));
+    const key = src === "linkedin_posts" ? "linkedin_posts" : src === "linkedin_company" ? "linkedin_company" : src === "ebay_sold" ? "ebay_sold" : src === "crawl_site" ? "web_crawl" : null;
+    if (!key) return { error: "Choose linkedin_posts, linkedin_company, ebay_sold or crawl_site." };
+    const ready = await apifyReady(key); if (!ready.ok) return { error: ready.reason };
+    if (this.apifyRuns >= 4) return { error: "Four Apify runs have been used for this request. Ask the administrator before running more." };
+    let input: Record<string, unknown>, purpose: string;
+    if (key === "linkedin_posts") {
+      if (!queries.length) return { error: "Give one to three searches." };
+      input = { searchQueries: queries, maxPosts: Math.min(max, 30), postedLimit: postedWithin(days), sortBy: "date", profileScraperMode: "short" }; purpose = "Deal sourcing: LinkedIn posts";
+    } else if (key === "linkedin_company") {
+      const urls = (Array.isArray(a?.urls) ? a.urls : []).map((u: unknown) => publicHttps(u)).filter((u: string | null): u is string => !!u && /linkedin\.com\/company\//.test(u)).slice(0, 5);
+      if (!urls.length && !queries.length) return { error: "Give LinkedIn company addresses or company names." };
+      input = urls.length ? { companies: urls } : { searches: queries }; purpose = "Seller check: LinkedIn company";
+    } else if (key === "ebay_sold") {
+      if (!queries.length) return { error: "Give the exact item to price, e.g. 'Omega Speedmaster 311.30.42.30.01.005'." };
+      input = { keywords: queries.slice(0, 2), ebaySite: a?.ebay_site ?? "ebay.co.uk", daysToScrape: Math.min(days, 90), count: Math.min(max, 60), sortOrder: "endedRecently", itemCondition: "any" }; purpose = "Price evidence: eBay sold";
+    } else {
+      const urls = (Array.isArray(a?.urls) ? a.urls : []).map((u: unknown) => publicHttps(u)).filter((u: string | null): u is string => !!u).slice(0, 2);
+      if (!urls.length) return { error: "Give the website to read." };
+      if (urls.some((u: string) => !this.met.has(this.key(u)))) return { error: "Only websites found by your searches, held in FlowPulse or given by the administrator can be crawled." };
+      input = { startUrls: urls.map((url: string) => ({ url })), maxCrawlPages: Math.min(max, 5), maxCrawlDepth: 1, crawlerType: "playwright:adaptive", respectRobotsTxtFile: true, saveMarkdown: true, removeCookieWarnings: true }; purpose = "Read a website: crawl";
+    }
+    this.apifyRuns++;
+    const run = await apifyRun(key, input, { fn: FN, userId: this.userId, purpose, maxItems: key === "web_crawl" ? 5 : max });
+    if (run.error && !run.items.length) { if (run.status === "REFUSED") this.apifyRuns--; return { error: run.error }; }
+    const cost = run.usd !== null ? `$${run.usd.toFixed(3)}` : "not reported";
+    if (key === "linkedin_posts") {
+      const posts = run.items.map(linkedinPost).filter((x): x is NonNullable<typeof x> => !!x);
+      for (const p of posts) this.met.add(this.key(p.url));
+      // Only companies are named. A member's post is kept as a lead, with the person left out.
+      return { posts: posts.map((p) => ({ url: p.url, date: p.date, text: p.text, by: p.author_kind === "company" ? p.author : "a LinkedIn member", ...(p.author_kind === "company" && p.author_url ? { company_page: p.author_url } : {}) })), cost, reminder: "Leads, not evidence. Open the primary source; save_lead accepts these addresses." };
+    }
+    if (key === "linkedin_company") {
+      const companies = run.items.map(linkedinCompany).filter((x): x is NonNullable<typeof x> => !!x);
+      for (const c of companies) if (c.website) this.met.add(this.key(c.website));
+      return { companies, cost, note: "Compare with Companies House and the company's own website before relying on it." };
+    }
+    if (key === "ebay_sold") {
+      const sold = run.items.map(ebaySold).filter((x): x is NonNullable<typeof x> => !!x);
+      for (const x of sold) this.met.add(this.key(x.url));
+      return { sales: sold, cost, how_to_use: "Each is a completed sale. Keep only exact matches (same reference, size, condition) and pass them to price_check with basis \"sold\", the date and the currency shown. Say they're eBay prices." };
+    }
+    const pages = run.items.map(crawledPage).filter((x): x is NonNullable<typeof x> => !!x);
+    for (const p of pages) { this.pages.set(this.key(p.url), { text: p.text, image: null }); this.met.add(this.key(p.url)); this.meet(p.text); }
+    return { pages: pages.map((p) => ({ url: p.url, title: p.title, text: p.text.slice(0, 5000) })), cost, note: "These pages count as read: save_deal can use a listing among them." };
   }
 
   private async saveDeal(a: any): Promise<unknown> {
