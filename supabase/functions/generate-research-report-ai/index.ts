@@ -45,6 +45,7 @@ Deno.serve(async (req) => {
       extraUrls: Array.isArray(body.extraUrls) ? body.extraUrls : [],
       createdBy: user.id,
       admin,
+      reportType: body.reportType,
     });
 
     return new Response(JSON.stringify({ success: true, ...result }), {
@@ -52,8 +53,10 @@ Deno.serve(async (req) => {
     });
   } catch (e) {
     console.error("generate-research-report-ai error:", e);
-    return new Response(JSON.stringify({ success: false, error: (e as Error).message }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    // A report held back by the research standard is an answer, not a fault: say why so the admin can see it.
+    const held = /^Not saved: the report scored/.test((e as Error).message);
+    return new Response(JSON.stringify({ success: false, held, error: (e as Error).message }), {
+      status: held ? 200 : 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 });
