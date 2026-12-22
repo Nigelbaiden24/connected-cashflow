@@ -14,6 +14,43 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_audit: {
+        Row: {
+          action: string
+          actor_email: string | null
+          actor_id: string | null
+          at: string
+          changes: Json | null
+          id: number
+          row_id: string | null
+          summary: string | null
+          table_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_email?: string | null
+          actor_id?: string | null
+          at?: string
+          changes?: Json | null
+          id?: number
+          row_id?: string | null
+          summary?: string | null
+          table_name: string
+        }
+        Update: {
+          action?: string
+          actor_email?: string | null
+          actor_id?: string | null
+          at?: string
+          changes?: Json | null
+          id?: number
+          row_id?: string | null
+          summary?: string | null
+          table_name?: string
+        }
+        Relationships: []
+      }
       admin_planner_ai_history: {
         Row: {
           context_data: Json | null
@@ -1329,13 +1366,15 @@ export type Database = {
       }
       api_clients: {
         Row: {
-          api_key: string
+          api_key: string | null
           api_key_hash: string | null
           company_name: string
           contact_email: string | null
           created_at: string
           description: string | null
+          expires_at: string | null
           id: string
+          key_prefix: string | null
           plan: string
           rate_limit_per_day: number
           rate_limit_per_minute: number
@@ -1344,13 +1383,15 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          api_key?: string
+          api_key?: string | null
           api_key_hash?: string | null
           company_name: string
           contact_email?: string | null
           created_at?: string
           description?: string | null
+          expires_at?: string | null
           id?: string
+          key_prefix?: string | null
           plan?: string
           rate_limit_per_day?: number
           rate_limit_per_minute?: number
@@ -1358,13 +1399,15 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          api_key?: string
+          api_key?: string | null
           api_key_hash?: string | null
           company_name?: string
           contact_email?: string | null
           created_at?: string
           description?: string | null
+          expires_at?: string | null
           id?: string
+          key_prefix?: string | null
           plan?: string
           rate_limit_per_day?: number
           rate_limit_per_minute?: number
