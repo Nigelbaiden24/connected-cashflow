@@ -237,3 +237,6 @@ verify_jwt = false
 
 [functions.deal-strategy]
 verify_jwt = false
+
+[functions.opportunity-from-notes]
+verify_jwt = false
