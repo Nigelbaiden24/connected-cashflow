@@ -9,7 +9,6 @@ const corsHeaders = {
 // Endpoint definitions grouped by product
 const ENDPOINT_GROUPS: Record<string, string[]> = {
   "deal-flow": ["deals", "opportunities"],
-  "investor-intelligence": ["investors", "clients", "crm-contacts"],
   "market-insights": ["market-commentary", "stocks-crypto", "insights"],
   "reports": ["reports", "research-reports"],
   "companies": ["companies", "scraped-companies"],
@@ -104,13 +103,6 @@ Deno.serve(async (req) => {
       case "opportunities":
         result = await queryOpportunities(supabase, params, offset, limit, sortBy, sortOrder);
         break;
-      case "investors":
-      case "clients":
-        result = await queryClients(supabase, params, offset, limit, sortBy, sortOrder);
-        break;
-      case "crm-contacts":
-        result = await queryCrmContacts(supabase, params, offset, limit, sortBy, sortOrder);
-        break;
       case "market-commentary":
       case "insights":
         result = await queryMarketCommentary(supabase, params, offset, limit, sortBy, sortOrder);
@@ -187,39 +179,17 @@ async function logUsage(
   });
 }
 
+// Only deals live on the Stanford Berkswell opportunities page, and only the fields that page already shows the public.
 async function queryOpportunities(supabase: any, params: any, offset: number, limit: number, sortBy: string, asc: boolean) {
-  let query = supabase.from("opportunities").select("*", { count: "exact" });
-  if (params.sector) query = query.ilike("sector", `%${params.sector}%`);
-  if (params.stage) query = query.ilike("stage", `%${params.stage}%`);
+  const SORTABLE = ["created_at", "price", "title"];
+  let query = supabase.from("opportunity_products")
+    .select("id, title, category, sub_category, short_description, price, price_currency, location, country, thumbnail_url, created_at", { count: "exact" })
+    .eq("status", "active").eq("platform", "stanford-berkswell");
   if (params.category) query = query.eq("category", params.category);
-  if (params.status) query = query.eq("status", params.status);
-  if (params.min_value) query = query.gte("target_raise", parseFloat(params.min_value));
-  if (params.max_value) query = query.lte("target_raise", parseFloat(params.max_value));
-  query = query.order(sortBy, { ascending: asc }).range(offset, offset + limit - 1);
-  const { data, count, error } = await query;
-  if (error) throw error;
-  return { data, count };
-}
-
-async function queryClients(supabase: any, params: any, offset: number, limit: number, sortBy: string, asc: boolean) {
-  let query = supabase.from("clients").select("id, name, email, status, risk_profile, aum, occupation, investment_experience, created_at, updated_at", { count: "exact" });
-  if (params.status) query = query.eq("status", params.status);
-  if (params.risk_profile) query = query.eq("risk_profile", params.risk_profile);
-  if (params.min_aum) query = query.gte("aum", parseFloat(params.min_aum));
-  if (params.search) query = query.ilike("name", `%${params.search}%`);
-  query = query.order(sortBy, { ascending: asc }).range(offset, offset + limit - 1);
-  const { data, count, error } = await query;
-  if (error) throw error;
-  return { data, count };
-}
-
-async function queryCrmContacts(supabase: any, params: any, offset: number, limit: number, sortBy: string, asc: boolean) {
-  let query = supabase.from("crm_contacts").select("id, first_name, last_name, email, company, status, lead_score, tags, created_at, updated_at", { count: "exact" });
-  if (params.status) query = query.eq("status", params.status);
-  if (params.company) query = query.ilike("company", `%${params.company}%`);
-  if (params.min_score) query = query.gte("lead_score", parseInt(params.min_score));
-  if (params.search) query = query.or(`first_name.ilike.%${params.search}%,last_name.ilike.%${params.search}%`);
-  query = query.order(sortBy, { ascending: asc }).range(offset, offset + limit - 1);
+  if (params.min_value) query = query.gte("price", parseFloat(params.min_value));
+  if (params.max_value) query = query.lte("price", parseFloat(params.max_value));
+  if (params.search) query = query.ilike("title", `%${String(params.search).replace(/[%_,()]/g, " ")}%`);
+  query = query.order(SORTABLE.includes(sortBy) ? sortBy : "created_at", { ascending: asc }).range(offset, offset + limit - 1);
   const { data, count, error } = await query;
   if (error) throw error;
   return { data, count };
