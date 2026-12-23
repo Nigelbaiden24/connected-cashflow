@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { meteredFetch } from "../_shared/metered.ts";
+import { identify } from "../_shared/guard.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -216,13 +217,14 @@ serve(async (req) => {
 
   try {
     const firecrawlApiKey = Deno.env.get('FIRECRAWL_API_KEY');
-    const { category = 'all', limit = 90 } = await req.json().catch(() => ({}));
+    const { category = 'all', limit = 90, refresh = false } = await req.json().catch(() => ({}));
 
     let articles: NewsArticle[] = [];
     let sources: string[] = [];
 
-    // Try Firecrawl scraping first
-    if (firecrawlApiKey) {
+    // Opening the page never spends Firecrawl credits: it shows the headlines already collected. Only an administrator who
+    // asks for a refresh reads the news sites again.
+    if (firecrawlApiKey && refresh === true && (await identify(req)).kind === 'admin') {
       console.log('Attempting to scrape live news with Firecrawl...');
       articles = await scrapeNewsWithFirecrawl(firecrawlApiKey);
       if (articles.length > 0) {
