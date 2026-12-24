@@ -12,10 +12,10 @@ CREATE TABLE IF NOT EXISTS public.opportunity_teasers (
   written_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-ALTER TABLE public.opportunity_teasers ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.opportunity_teasers FROM anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.opportunity_teasers TO authenticated;
 GRANT ALL ON public.opportunity_teasers TO service_role;
+ALTER TABLE public.opportunity_teasers ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Admins manage public versions" ON public.opportunity_teasers;
 CREATE POLICY "Admins manage public versions" ON public.opportunity_teasers FOR ALL TO authenticated
   USING ((SELECT public.is_admin(auth.uid()))) WITH CHECK ((SELECT public.is_admin(auth.uid())));
@@ -29,10 +29,10 @@ CREATE TABLE IF NOT EXISTS public.opportunity_releases (
   PRIMARY KEY (opportunity_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS opportunity_releases_user ON public.opportunity_releases (user_id);
-ALTER TABLE public.opportunity_releases ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.opportunity_releases FROM anon;
 GRANT SELECT, INSERT, DELETE ON public.opportunity_releases TO authenticated;
 GRANT ALL ON public.opportunity_releases TO service_role;
+ALTER TABLE public.opportunity_releases ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Admins manage releases" ON public.opportunity_releases;
 CREATE POLICY "Admins manage releases" ON public.opportunity_releases FOR ALL TO authenticated
   USING ((SELECT public.is_admin(auth.uid()))) WITH CHECK ((SELECT public.is_admin(auth.uid())));
@@ -48,12 +48,12 @@ BEGIN
     EXECUTE format('DROP POLICY %I ON public.opportunity_products', p.policyname);
   END LOOP;
 END $$;
+REVOKE ALL ON public.opportunity_products FROM anon;
 ALTER TABLE public.opportunity_products ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Admins manage opportunities" ON public.opportunity_products FOR ALL TO authenticated
   USING ((SELECT public.is_admin(auth.uid()))) WITH CHECK ((SELECT public.is_admin(auth.uid())));
 CREATE POLICY "Members read released opportunities" ON public.opportunity_products FOR SELECT TO authenticated
   USING (status = 'active' AND EXISTS (SELECT 1 FROM public.opportunity_releases r WHERE r.opportunity_id = opportunity_products.id AND r.user_id = (SELECT auth.uid())));
-REVOKE ALL ON public.opportunity_products FROM anon;
 
 -- 4) What the public may know. An exact price can be searched for, so only a range is given, and only where the price has evidence.
 CREATE OR REPLACE FUNCTION public.public_opportunities(_platform text DEFAULT NULL, _id uuid DEFAULT NULL)
