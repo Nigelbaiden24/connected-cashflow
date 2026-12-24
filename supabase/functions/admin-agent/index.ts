@@ -8,6 +8,9 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 import { meteredFetch } from "../_shared/metered.ts";
 import { identify } from "../_shared/guard.ts";
 import { Desk, DESK_BRIEF, DESK_NAMES, DESK_TOOLS, SCAN_CATEGORIES, stepLabel } from "../_shared/agentDesk.ts";
+import { describeIntel, INTEL_ACTION_NAMES, INTEL_ACTIONS, INTEL_BRIEF, INTEL_NAMES, INTEL_TOOLS, OpportunityDesk, runIntelAction } from "../_shared/intelligence/desk.ts";
+import { toPdf } from "../_shared/dealPackage/pdf.ts";
+import { toDocx } from "../_shared/dealPackage/word.ts";
 import { EXPERT_BRIEF, EXPERT_NAMES, EXPERT_TOOLS, ExpertSession } from "../_shared/investmentExpert.ts";
 
 /** Not posted to the public site without clearance. The same list is in src/lib/agentDesk.ts. */
@@ -18,9 +21,9 @@ const corsHeaders = {
 };
 
 const AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
-const MAX_STEPS = 6, EXPERT_STEPS = 16, EXPERT_MS = 270_000, ANALYSE_MS = 200_000;
+const MAX_STEPS = 6, EXPERT_STEPS = 20, EXPERT_MS = 270_000, ANALYSE_MS = 200_000;
 // The investment expert gets only the platform tools it needs, so each step sends fewer tokens.
-const EXPERT_SHARES = new Set(["query_table", "count_rows", "open_admin_tab", "set_sourcing_site", "approve_pending_item", "reject_pending_item", "update_record", "generate_research_report"]);
+const EXPERT_SHARES = new Set(["query_table", "count_rows", "open_admin_tab", "set_sourcing_site", "approve_pending_item", "reject_pending_item", "update_record", "generate_research_report", ...INTEL_ACTION_NAMES]);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -160,6 +163,7 @@ const ACTION_TOOLS = [
     table: { type: "string", enum: EDITABLE_TABLES }, id: { type: "string" },
     changes: { type: "object", description: "Column → new value" },
   }, ["table", "id", "changes"]),
+  ...INTEL_ACTIONS,
 ];
 
 const ACTION_NAMES = new Set(ACTION_TOOLS.map((t) => t.function.name));
@@ -272,6 +276,7 @@ async function runRead(sb: SupabaseClient, name: string, args: any): Promise<unk
 
 // ─── Action implementations (run only after the admin confirms) ─────────────
 function describe(name: string, a: any): string {
+  if (INTEL_ACTION_NAMES.has(name)) return describeIntel(name, a);
   switch (name) {
     case "set_auto_scraper": return `Turn scheduled scraping ${a.enabled ? "ON" : "OFF"}`;
     case "set_ai_budget": return `Set daily limits: ${[a.daily_ai_calls && `${a.daily_ai_calls} AI calls`, a.daily_firecrawl_calls && `${a.daily_firecrawl_calls} Firecrawl calls`, a.enabled === false && "limits off"].filter(Boolean).join(", ") || "no change"}`;
@@ -311,6 +316,7 @@ async function upsertConfig(sb: SupabaseClient, key: string, value: unknown, use
 }
 
 async function runAction(sb: SupabaseClient, name: string, a: any, auth: string, userId: string): Promise<unknown> {
+  if (INTEL_ACTION_NAMES.has(name)) return await runIntelAction(sb, name, a, userId, async (doc) => { const [pdf, docx] = await Promise.all([toPdf(doc, null), toDocx(doc, null)]); return { pdf, docx }; });
   switch (name) {
     case "set_auto_scraper":
       await upsertConfig(sb, "auto_scraper_enabled", { enabled: a.enabled === true }, userId);
@@ -444,20 +450,20 @@ Deno.serve(async (req) => {
     const PRO = "google/gemini-2.5-pro", model = body?.deep ? PRO : "google/gemini-2.5-flash";
     const context = typeof body?.context === "string" ? `\n\nThe admin is currently on the "${body.context.slice(0, 60)}" tab.` : "";
     const messages: any[] = [
-      { role: "system", content: `${expert ? EXPERT_BRIEF + DESK_BRIEF : PLAYBOOK}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}` },
+      { role: "system", content: `${expert ? EXPERT_BRIEF + DESK_BRIEF + INTEL_BRIEF : PLAYBOOK}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}` },
       ...history,
     ];
-    const all = [...READ_TOOLS, ...ACTION_TOOLS], tools = expert ? [...EXPERT_TOOLS, ...DESK_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))] : all, allowed = new Set(tools.map((t) => t.function.name));
+    const all = [...READ_TOOLS, ...ACTION_TOOLS], tools = expert ? [...EXPERT_TOOLS, ...DESK_TOOLS, ...INTEL_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))] : all, allowed = new Set(tools.map((t) => t.function.name));
     const session = new ExpertSession(sb, auth, caller.userId);
     for (const m of history) session.meet(m.content);
-    const conversation = /^[0-9a-f-]{36}$/i.test(String(body?.conversation_id)) ? String(body.conversation_id) : null, desk = new Desk(sb, auth, caller.userId, session, conversation);
+    const conversation = /^[0-9a-f-]{36}$/i.test(String(body?.conversation_id)) ? String(body.conversation_id) : null, desk = new Desk(sb, auth, caller.userId, session, conversation), intel = new OpportunityDesk(sb, caller.userId, session, conversation);
     // The conversation is saved as it goes, so the page can show each step and nothing is lost if it's closed.
     const save = async (patch: Record<string, unknown>) => { if (conversation) await sb.from("agent_conversations").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", conversation).then(() => {}, () => {}); };
     const started = Date.now(), steps = expert ? EXPERT_STEPS : MAX_STEPS;
 
     const work = async (): Promise<Record<string, unknown>> => {
-      const proposals: Array<{ id: string; tool: string; args: unknown; summary: string }> = [], uiActions: Array<{ type: string; tab?: string }> = [], activity: string[] = [], steps_done: string[] = [], folders: unknown[] = [], scans: unknown[] = [], documents: unknown[] = [], verdicts: unknown[] = [];
-      const done = (reply: string) => ({ reply, proposals, ui_actions: uiActions, activity, steps: steps_done, folders, scans, documents, verdicts });
+      const proposals: Array<{ id: string; tool: string; args: unknown; summary: string }> = [], uiActions: Array<{ type: string; tab?: string }> = [], activity: string[] = [], steps_done: string[] = [], folders: unknown[] = [], scans: unknown[] = [], documents: unknown[] = [], verdicts: unknown[] = [], opportunities: unknown[] = [];
+      const done = (reply: string) => ({ reply, proposals, ui_actions: uiActions, activity, steps: steps_done, folders, scans, documents, verdicts, opportunities });
       let researched = false, finishing = false, draft = "";
       for (let step = 0; step < steps; step++) {
         // On the last step, or when time is short, it must answer with what it has.
@@ -492,8 +498,8 @@ Deno.serve(async (req) => {
             result = { status: "awaiting_admin_confirmation", proposal_id: id, note: "Not executed yet. The admin sees a Confirm card." };
           } else {
             activity.push(name); steps_done.push(stepLabel(name, args)); await save({ progress: steps_done.slice(-40) });
-            if (EXPERT_NAMES.has(name) || ["assess_deal", "find_platforms", "find_price", "analyse_strategy"].includes(name)) researched = true;
-            try { result = DESK_NAMES.has(name) ? await desk.run(name, args) : EXPERT_NAMES.has(name) ? await session.run(name, args) : await runRead(sb, name, args); } catch (e) { result = { error: (e as Error).message }; }
+            if (EXPERT_NAMES.has(name) || INTEL_NAMES.has(name) || ["assess_deal", "find_platforms", "find_price", "analyse_strategy"].includes(name)) researched = true;
+            try { result = DESK_NAMES.has(name) ? await desk.run(name, args) : INTEL_NAMES.has(name) ? await intel.run(name, args) : EXPERT_NAMES.has(name) ? await session.run(name, args) : await runRead(sb, name, args); } catch (e) { result = { error: (e as Error).message }; }
             // A deal the agent saves is analysed there and then, so the answer can explain how it would make a return.
             if (name === "save_deal" && result?.opportunity_id && !result.already_saved) {
               if (Date.now() - started > ANALYSE_MS) result.strategy = "Not analysed yet: time is short. Say that Analyse on the deal does it.";
@@ -504,9 +510,10 @@ Deno.serve(async (req) => {
             if (result?.scan) scans.push(result.scan);
             if (result?.document) documents.push(result.document);
             if (result?.assessed) verdicts.push(result);
-            if (result?.started || result?.saved || result?.scan || result?.assessed || result?.document) await sb.from("audit_logs").insert({ user_id: caller.userId, action: `admin_agent.${name}`, details: { result } } as any).then(() => {}, () => {});
+            if (result?.submitted) opportunities.push(result.opportunity);
+            if (result?.started || result?.saved || result?.scan || result?.assessed || result?.document || result?.submitted || result?.reviewed) await sb.from("audit_logs").insert({ user_id: caller.userId, action: `admin_agent.${name}`, details: { result } } as any).then(() => {}, () => {});
           }
-          const content = JSON.stringify(result) ?? "{}", cap = expert ? 7000 : 10000;
+          const content = JSON.stringify(result) ?? "{}", cap = expert ? (INTEL_NAMES.has(name) ? 9500 : 7000) : 10000;
           if (name === "query_table") session.meet(content);
           messages.push({ role: "tool", tool_call_id: call.id, content: content.length > cap ? content.slice(0, cap) + "…(truncated)" : content });
         }

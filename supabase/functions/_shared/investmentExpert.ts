@@ -142,6 +142,8 @@ export const EXPERT_NAMES = new Set(EXPERT_TOOLS.map((t) => t.function.name));
 export class ExpertSession {
   private met = new Set<string>(); private pages = new Map<string, { text: string; image: string | null }>(); private folders = 0; private saved = 0; private leads = 0; private apifyRuns = 0;
   private cases = new Map<string, any>();
+  /** What price_history, crypto_facts and value_stock returned, for the opportunity desk. */
+  private found = new Map<string, { facts?: any; valued?: any }>();
   private looked: Omit<Evidence, "pages"> = { priced: [], valued: [], coins: [] };
   constructor(private sb: any, private auth: string, private userId: string) {}
   private key(u: string) { return u.replace(/#.*$/, "").replace(/\/$/, ""); }
@@ -150,6 +152,9 @@ export class ExpertSession {
 
   /** Text of a page already opened in this request, or null. */
   pageText(u: string): string | null { return this.pages.get(this.key(u))?.text ?? null; }
+
+  /** Facts already looked up in this request for one share or coin, or null. */
+  looked_up(kind: "stock" | "crypto", code: string) { return this.found.get(`${kind}:${code.toLowerCase()}`) ?? null; }
 
   async search(query: string, limit = 6): Promise<Hit[] | null> {
     const key = Deno.env.get("FIRECRAWL_API_KEY"); if (!key) return null;
@@ -258,6 +263,10 @@ export class ExpertSession {
     for (const s of out?.shares ?? []) this.looked.priced.push(s.symbol);
     for (const c of out?.coins ?? []) this.looked.coins.push(c.id);
     if (out?.valued) this.looked.valued.push(out.symbol);
+    const note = (k: string, x: { facts?: any; valued?: any }) => this.found.set(k.toLowerCase(), { ...this.found.get(k.toLowerCase()), ...x });
+    for (const s of out?.shares ?? []) note(`stock:${s.symbol}`, { facts: s });
+    for (const c of out?.coins ?? []) note(`crypto:${c.id}`, { facts: c });
+    if (out?.valued) note(`stock:${out.symbol}`, { valued: out });
     if (out?.case_recorded) this.cases.set(`${a?.asset_type === "crypto" ? "crypto" : "stock"}:${String(out.code).toLowerCase()}`, { ...out, reasons: a?.reasons, against: a?.against, proves_it_wrong: a?.proves_it_wrong });
     this.meet(JSON.stringify(out));
     return out;
@@ -316,8 +325,8 @@ export class ExpertSession {
 
   /** A stock or coin for the Opportunities section. Only one judged in this request, and only with public words that give nothing away. */
   private async savePick(a: any): Promise<unknown> {
-    const type = a?.asset_type === "crypto" ? "crypto" : "stock", code = String(a?.code ?? "").trim(), found = this.cases.get(`${type}:${code.toLowerCase()}`);
-    if (!found) return { error: "Record investment_case for it in this request first, with the same code." };
+    const type = a?.asset_type === "crypto" ? "crypto" : "stock", code = String(a?.code ?? "").trim(), found = this.cases.get(`${type}:${code.toLowerCase()}`) ?? await this.approvedCase(type, code);
+    if (!found) return { error: "Record investment_case for it in this request first, with the same code, or have it approved on the Opportunities desk." };
     if (found.verdict === "avoid") return { error: "Your own verdict was avoid, so it can't go in Opportunities." };
     const clean = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim(), version = { headline: clean(a.public_headline).replace(/\.$/, ""), summary: clean(a.public_summary), area: clean(a.area) || "Global" };
     const title = `${found.name || code} (${code})`.slice(0, 160), details = { code, name: found.name, sourced_by: "FlowPulse Agent", investment_case: found };
@@ -336,6 +345,12 @@ export class ExpertSession {
     this.saved++;
     return { saved: true, opportunity_id: data.id, reference: refOf(data.id), verdict: found.verdict, status: "hidden draft", public_version: hidden ? `Not saved (${hidden.message}). Visitors would see a general line until one is written.` : version,
       next: "Tell the administrator it is waiting in Agent and deals, To approve. Remind them that promoting a share or cryptoasset to the UK public needs approval by an FCA-authorised firm or an exemption, even when it isn't named." };
+  }
+
+  /** One the administrator has already approved on the opportunity desk needs no second case. */
+  private async approvedCase(type: string, code: string): Promise<any> {
+    const { data } = await this.sb.from("opportunity_candidates").select("id,name,code,research").eq("asset_type", type).eq("status", "approved").ilike("code", code.replace(/[%_\\]/g, "\\$&")).order("created_at", { ascending: false }).limit(1), c = data?.[0], r = c?.research; if (!r) return null;
+    return { name: c.name, code: c.code, verdict: "strong_candidate", summary: r.thesis, reasons: (r.evidence ?? []).filter((e: any) => e.supports === "for" && e.verified).map((e: any) => ({ point: e.claim, source_url: e.source_url })), against: [r.challenge?.strongest_case_against, ...(r.challenge?.hidden_risks ?? [])].filter(Boolean), proves_it_wrong: r.invalidation ?? [], opportunity_record: c.id };
   }
 
   private async saveDeal(a: any): Promise<unknown> {
