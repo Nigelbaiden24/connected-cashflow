@@ -1,11 +1,14 @@
 // The AI assistant on the public Stanford Berkswell website. Every message, reply and action is recorded in site_chat_*.
 //   { action: "message", text, page, session? }   streams the reply as server-sent events: session, text, done or error
 //   { action: "event", session, kind, detail }    records a click or other action
-//   { action: "contact", session, name, email, phone, consent }  saves their details and raises an enquiry
+//   { action: "contact", session, name, email, phone, consent }  saves their details, raises an enquiry and sends them to the CRM
+//   { action: "crm", chat }   for an administrator: sends one chat's details to the CRM again
 // Public by design, so everything is checked here. The conversation is read from the database, never taken from the browser.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { meteredFetch } from "../_shared/metered.ts";
-import { scoreOf, splitter, systemPrompt, type Listed, type Profile } from "./brain.ts";
+import { identify } from "../_shared/guard.ts";
+import { leadEvent, sendToCrm } from "./crm.ts";
+import { scoreOf, splitter, systemPrompt, typedDetails, type Listed, type Profile } from "./brain.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -36,6 +39,25 @@ Deno.serve(async (req) => {
     }
     const log = async (role: "visitor" | "assistant" | "event", content: string, meta: unknown = {}, id = session.id) =>
       must(await sb.from("site_chat_messages").insert({ session_id: id, role, content, page: page(body.page), meta }));
+
+    /** Sends the details to the CRM and records how it went. The visitor never waits for this or sees it fail. */
+    const toCrm = async (id: string) => {
+      const [{ data: s }, { data: said }] = await Promise.all([
+        sb.from("site_chat_sessions").select(`${COLUMNS},score,first_page`).eq("id", id).single().then(must),
+        sb.from("site_chat_messages").select("role,content").eq("session_id", id).in("role", ["visitor", "assistant"]).order("id", { ascending: false }).limit(40).then(must),
+      ]);
+      const sent = await sendToCrm(leadEvent(s, (said ?? []).reverse()), { url: Deno.env.get("CRM_WEBHOOK_URL"), secret: Deno.env.get("CRM_WEBHOOK_SECRET") });
+      await log("event", sent.ok ? "crm_sent" : "crm_failed", sent.ok ? { detail: sent.created ? "New contact" : "Added to an existing contact" } : { detail: sent.reason }, id);
+      return sent;
+    };
+
+    if (body.action === "crm") {
+      if ((await identify(req)).kind !== "admin") return json({ error: "Admin access required" }, 403);
+      if (!UUID.test(String(body.chat))) return json({ error: "Which chat?" }, 400);
+      const { data: s } = must(await sb.from("site_chat_sessions").select("contact_consent_at").eq("id", body.chat).maybeSingle());
+      if (!s?.contact_consent_at) return json({ error: "This visitor hasn't agreed to be contacted." }, 400);
+      return json(await toCrm(body.chat));
+    }
 
     if (body.action === "event") {
       if (!session || !EVENTS.includes(body.kind)) return json({ ok: false });
@@ -68,6 +90,9 @@ Deno.serve(async (req) => {
         throw error;
       }
       await log("event", "contact_sent");
+      const job = toCrm(session.id).catch((e) => console.error("sb-concierge crm", e));
+      const background = (globalThis as any).EdgeRuntime?.waitUntil;
+      if (background) (globalThis as any).EdgeRuntime.waitUntil(job); else await job;
       return json({ ok: true });
     }
 
@@ -161,8 +186,10 @@ Deno.serve(async (req) => {
       if (profile.asset_classes) profile.asset_classes = [...new Set([...(latest!.asset_classes ?? []), ...profile.asset_classes])];
       const merged = { ...latest, ...profile } as any;
       must(await sb.from("site_chat_sessions").update({ ...profile, score: scoreOf(merged), last_at: new Date().toISOString() }).eq("id", session.id));
+      // If they typed their own details, the form is filled in for them. They still choose to send it.
+      const typed = [...history.filter((m: any) => m.role === "visitor").map((m: any) => m.content), text].join("\n"), details = latest!.contact_consent_at ? null : typedDetails(typed, extras.details);
       send("done", {
-        links: extras.links, suggest: extras.suggest, contact: extras.contact && !latest!.contact_consent_at,
+        links: extras.links, suggest: extras.suggest, contact: (extras.contact || !!details) && !latest!.contact_consent_at, details,
         brief: { side: merged.side, asset_classes: merged.asset_classes, wants: merged.wants, budget: merged.budget, timescale: merged.timescale },
       });
     })();

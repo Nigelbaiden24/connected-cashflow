@@ -1,9 +1,11 @@
 // Research reports for the public Reports page and the investor platform.
 // Full report content is for subscribers only: admins, or users with an
 // active Investor subscription. Everyone else gets the front-page details
-// (title, ticker, conviction, tags), a one-sentence teaser and pre-blurred
-// page screenshots, so the paywall can show enough to interest them.
+// (title, ticker, conviction, tags), a one-sentence teaser and the report's
+// own picture, so the paywall can show enough to interest them.
+// GET ?thumb=<report id> gives a small copy of that picture. The originals are about 1.2 MB each, too big for a list.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { Image } from "https://deno.land/x/imagescript@1.2.17/mod.ts";
 import { parseRules, RULES_KEY, selectLibrary } from "../_shared/reportLibrary.ts";
 
 const corsHeaders = {
@@ -22,8 +24,40 @@ function teaserOf(excerpt: string | null | undefined): string | null {
   return capped;
 }
 
+const BUCKET = "reports";
+const publicFile = (path: string) => `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/${BUCKET}/${path}`;
+const goTo = (url: string, seconds: number) =>
+  new Response(null, { status: 302, headers: { ...corsHeaders, Location: url, "Cache-Control": `public, max-age=${seconds}` } });
+
+/** Sends the browser to a small copy of a published report's picture, making the copy the first time it is asked for. */
+async function smallPicture(id: string): Promise<Response> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "Unknown report" }, 404);
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const { data: report } = await admin.from("generated_research_reports").select("hero_image_url").eq("id", id).eq("status", "promoted").maybeSingle();
+  const original = String(report?.hero_image_url ?? "");
+  // Only pictures made for the report. When none was made the address is a random stock photo, which says nothing about it.
+  if (!original.startsWith(publicFile(""))) return json({ error: "No picture" }, 404);
+
+  const path = `research-thumbnails/small/${id}.jpg`;
+  if ((await fetch(publicFile(path), { method: "HEAD" })).ok) return goTo(publicFile(path), 604_800);
+  try {
+    const source = await fetch(original);
+    if (!source.ok) return json({ error: "No picture" }, 404);
+    const picture = await Image.decode(new Uint8Array(await source.arrayBuffer()));
+    if (picture.width > 640) picture.resize(640, Image.RESIZE_AUTO);
+    const { error } = await admin.storage.from(BUCKET).upload(path, await picture.encodeJPEG(74), { contentType: "image/jpeg", cacheControl: "31536000", upsert: true });
+    if (error) throw error;
+    return goTo(publicFile(path), 604_800);
+  } catch (error) {
+    console.error("small picture failed:", (error as Error).message);
+    return goTo(original, 3600);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  const thumb = req.method === "GET" ? new URL(req.url).searchParams.get("thumb") : null;
+  if (thumb) return await smallPicture(thumb).catch(() => json({ error: "No picture" }, 500));
 
   try {
     const body = await req.json().catch(() => ({}));
@@ -88,30 +122,28 @@ Deno.serve(async (req) => {
     if (poolError) throw poolError;
     const onShow = selectLibrary((everything ?? []) as any[], parseRules(config?.value)).map((r) => r.id).slice(0, limit);
 
-    // Subscribers get the first page (and full reports on request);
-    // everyone else gets the paywall screenshots instead.
-    const baseCols = "id, asset_type, title, slug, ticker, excerpt, ai_score, ai_tags, reading_time_minutes, author_name, page_count, report_date, promoted_at, created_at";
-    const query = (cols: string) => admin
+    // A list carries front-page details only. Reading every report's pages here made the list slow.
+    const baseCols = "id, asset_type, title, slug, ticker, excerpt, ai_score, ai_tags, reading_time_minutes, author_name, page_count, report_date, promoted_at, created_at, hero_image_url";
+    const query = (cols: string, ids: string[]) => admin
       .from("generated_research_reports")
       .select(cols)
       .eq("status", "promoted")
-      .in("id", onShow);
+      .in("id", ids);
 
     const viewer = await viewerCheck;
     const canRead = viewer.can_read;
     const includeFull = includeFullReports && canRead;
-    const listSelect = includeFull
-      ? `${baseCols}, hero_image_url, html_content, sources, pages`
-      : canRead ? `${baseCols}, first_page:pages->0` : `${baseCols}, first_page_title:pages->0->>title, preview_images`;
-
-    let { data, error } = await query(listSelect);
-    if (error && /preview_images/.test(error.message)) ({ data, error } = await query(listSelect.replace(", preview_images", "")));
-    if (error) throw error;
+    // The ids travel in the address, so ask for a hundred at a time.
+    const parts = await Promise.all(Array.from({ length: Math.ceil(onShow.length / 100) }, (_, i) =>
+      query(includeFull ? `${baseCols}, html_content, sources, pages` : baseCols, onShow.slice(i * 100, i * 100 + 100))));
+    const failed = parts.find((p) => p.error);
+    if (failed?.error) throw failed.error;
+    const data = parts.flatMap((p) => (p.data ?? []) as any[]);
 
     const place = new Map(onShow.map((id, i) => [id, i]));
-    const reports = (data ?? []).sort((a: any, b: any) => place.get(a.id)! - place.get(b.id)!).map((report: any) => {
+    const reports = data.sort((a: any, b: any) => place.get(a.id)! - place.get(b.id)!).map((report: any) => {
       const pages = Array.isArray(report.pages) ? report.pages : [];
-      const firstPage = report.first_page ?? pages[0] ?? {};
+      const firstPage = pages[0] ?? {};
       return {
         id: report.id,
         asset_type: report.asset_type,
@@ -121,7 +153,8 @@ Deno.serve(async (req) => {
         excerpt: canRead ? report.excerpt : null,
         teaser: canRead ? null : teaserOf(report.excerpt),
         locked: !canRead,
-        hero_image_url: includeFull ? report.hero_image_url : null,
+        hero_image_url: report.hero_image_url,
+        thumbnail_url: String(report.hero_image_url ?? "").startsWith(publicFile("")) ? `${Deno.env.get("SUPABASE_URL")}/functions/v1/public-research-previews?thumb=${report.id}` : null,
         html_content: includeFull ? report.html_content : "",
         ai_score: report.ai_score,
         ai_tags: report.ai_tags ?? [],
@@ -133,9 +166,8 @@ Deno.serve(async (req) => {
         promoted_at: report.promoted_at,
         created_at: report.created_at,
         pages: includeFull ? pages : [],
-        first_page_title: report.first_page_title ?? firstPage.title ?? "Executive Summary & Key Takeaways",
+        first_page_title: firstPage.title ?? "Executive Summary & Key Takeaways",
         first_page_html: canRead ? (firstPage.html ?? report.excerpt ?? "") : "",
-        preview_images: !canRead && Array.isArray(report.preview_images) ? report.preview_images.slice(0, 3) : [],
       };
     });
 

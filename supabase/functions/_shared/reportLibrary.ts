@@ -1,8 +1,10 @@
-// Which research reports are on show. Publishing everything buried the good ones (142 in one week of May 2026), so the
-// library is a short, current selection: strong scores, one report for each company or token, and a spread of themes.
+// Which research reports are on show. Since 2026-12-24 that is every published report, apart from any the admin hides.
+// With show_all off it is a short, current selection: strong scores, one report for each company or token, and a spread of themes.
 // Nothing is deleted: reports that aren't chosen stay in the admin. Used by the API, the scheduler, the site and the admin.
 
 export interface LibraryRules {
+  /** Every published report is on show, and the limits below are not used. */
+  show_all: boolean;
   /** The most reports on show at once. */
   stock: number; crypto: number;
   min_score: number;
@@ -12,7 +14,7 @@ export interface LibraryRules {
   /** Report ids the admin always shows, or never shows. */
   pinned: string[]; hidden: string[];
 }
-export const DEFAULT_RULES: LibraryRules = { stock: 12, crypto: 8, min_score: 4, max_age_days: 365, new_per_month: 4, pinned: [], hidden: [] };
+export const DEFAULT_RULES: LibraryRules = { show_all: true, stock: 12, crypto: 8, min_score: 4, max_age_days: 365, new_per_month: 4, pinned: [], hidden: [] };
 export const RULES_KEY = "report_library";
 
 export interface LibraryReport {
@@ -28,6 +30,7 @@ export function parseRules(value: unknown): LibraryRules {
   };
   const ids = (x: unknown) => (Array.isArray(x) ? x.filter((i): i is string => typeof i === "string") : []);
   return {
+    show_all: v.show_all !== false,
     stock: Math.round(num("stock", 1, 60)), crypto: Math.round(num("crypto", 1, 60)), min_score: num("min_score", 0, 5),
     max_age_days: Math.round(num("max_age_days", 30, 3650)), new_per_month: Math.round(num("new_per_month", 0, 60)),
     pinned: ids(v.pinned), hidden: ids(v.hidden),
@@ -74,6 +77,7 @@ export function selectLibrary<T extends LibraryReport>(reports: T[], rules: Libr
     (Number(b.ai_score) || 0) - (Number(a.ai_score) || 0) ||
     dateOf(b).localeCompare(dateOf(a)) || a.id.localeCompare(b.id);
   return (["stock", "crypto"] as const).flatMap((asset) => {
+    if (rules.show_all) return reports.filter((r) => r.asset_type === asset && !hidden.has(r.id)).sort(order);
     const limit = rules[asset], each = Math.max(2, Math.ceil(limit / 4));
     const pool = reports.filter((r) => r.asset_type === asset && !hidden.has(r.id) &&
       (pinned.has(r.id) || ((Number(r.ai_score) || 0) >= rules.min_score && dateOf(r).slice(0, 10) >= oldest))).sort(order);

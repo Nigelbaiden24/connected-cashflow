@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { Resend } from "https://esm.sh/resend@2.0.0";
+import { accessEmail, accessUrl, linkState, linkWorks, MIN_PASSWORD, newLink, readCode } from "../_shared/accessLink.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,9 +11,13 @@ const corsHeaders = {
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
+const SITE = "https://stanfordberkswell.co.uk";
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...corsHeaders } });
 
 interface InviteRequest {
-  action: "invite" | "list" | "delete" | "update_role" | "update_platform_access";
+  action: "invite" | "send_link" | "cancel_link" | "check_link" | "open_link" | "list" | "delete" | "update_role" | "update_platform_access";
   email?: string;
   fullName?: string;
   role?: string;
@@ -24,6 +29,12 @@ interface InviteRequest {
   userId?: string;
   platform?: string;
   hasAccess?: boolean;
+  /** A line of the admin's own for the email. */
+  note?: string;
+  /** Full reports without paying, for this many months. */
+  freeMonths?: number;
+  code?: string;
+  password?: string;
 }
 
 serve(async (req: Request): Promise<Response> => {
@@ -32,6 +43,12 @@ serve(async (req: Request): Promise<Response> => {
   }
 
   try {
+    const body: InviteRequest = await req.json();
+    // The person opening a link has no account to sign in with yet. The link itself is the proof.
+    if (body.action === "check_link" || body.action === "open_link") {
+      return await useLink(createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY), body);
+    }
+
     // Verify admin authentication
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
@@ -73,13 +90,15 @@ serve(async (req: Request): Promise<Response> => {
       });
     }
 
-    const body: InviteRequest = await req.json();
-
     switch (body.action) {
       case "list":
         return await listUsers(supabaseClient);
       case "invite":
         return await inviteUser(supabaseClient, body, caller.id);
+      case "send_link":
+        return await resendLink(supabaseClient, body, caller.id);
+      case "cancel_link":
+        return await cancelLink(supabaseClient, body.userId!, caller.id);
       case "delete":
         return await deleteUser(supabaseClient, body.userId!);
       case "update_role":
@@ -103,12 +122,7 @@ serve(async (req: Request): Promise<Response> => {
 
 async function listUsers(supabase: any): Promise<Response> {
   // Fetch all users from auth.users using admin API
-  const { data: authUsers, error: authError } = await supabase.auth.admin.listUsers();
-  
-  if (authError) {
-    console.error("Error fetching auth users:", authError);
-    throw authError;
-  }
+  const authUsers = { users: await allUsers(supabase) };
 
   // Fetch user profiles
   const { data: profiles, error: profilesError } = await supabase
@@ -171,6 +185,11 @@ async function listUsers(supabase: any): Promise<Response> {
       last_sign_in: authUser.last_sign_in_at,
       roles: userRoles,
       status,
+      access_link: {
+        state: linkState(authUser.app_metadata?.access_link),
+        sent_at: authUser.app_metadata?.access_link?.sent_at ?? null,
+        expires_at: authUser.app_metadata?.access_link?.expires_at ?? null,
+      },
       platforms: {
         finance: userPerms?.can_access_finance_platform || false,
         business: userPerms?.can_access_business_platform || false,
@@ -192,205 +211,139 @@ async function listUsers(supabase: any): Promise<Response> {
   });
 }
 
+/** Every account. The list comes in pages, and one page is not everybody. */
+async function allUsers(supabase: any): Promise<any[]> {
+  const out: any[] = [];
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    out.push(...data.users);
+    if (data.users.length < 1000) break;
+  }
+  return out;
+}
+
+const isAdminUser = async (supabase: any, userId: string) => {
+  const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", userId).eq("role", "admin").limit(1);
+  if (error) throw error;
+  return !!data?.length;
+};
+
 async function inviteUser(supabase: any, body: InviteRequest, invitedBy: string): Promise<Response> {
-  const { email, fullName, role, platforms } = body;
+  const email = body.email?.trim().toLowerCase(), fullName = body.fullName?.trim();
+  if (!email || !fullName) return json({ error: "Email and full name are required" }, 400);
+  const role = body.role === "analyst" ? "analyst" : "viewer";
 
-  if (!email || !fullName) {
-    return new Response(JSON.stringify({ error: "Email and full name are required" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
-    });
+  if ((await allUsers(supabase)).some((u) => u.email?.toLowerCase() === email)) {
+    return json({ error: "This person already has an account. Use \"Send a new access link\" next to their name." }, 400);
   }
 
-  // Check if user already exists
-  const { data: existingUsers } = await supabase.auth.admin.listUsers();
-  const existingUser = existingUsers?.users?.find((u: any) => u.email === email);
-
-  if (existingUser) {
-    return new Response(JSON.stringify({ error: "User with this email already exists" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
-    });
-  }
-
-  // Generate secure temporary password
-  const tempPassword = generateSecurePassword();
-
-  // Create user with admin API
+  // No password is set or emailed: they choose one when they open the link, which also proves the address is theirs.
   const { data: newUser, error: createError } = await supabase.auth.admin.createUser({
-    email,
-    password: tempPassword,
-    email_confirm: true, // Auto-confirm for admin-invited users
-    user_metadata: {
-      full_name: fullName,
-    },
+    email, email_confirm: false, user_metadata: { full_name: fullName },
   });
+  if (createError) throw createError;
+  const id = newUser.user.id;
 
-  if (createError) {
-    console.error("Error creating user:", createError);
-    throw createError;
-  }
+  const steps = await Promise.all([
+    supabase.from("user_profiles").upsert({ user_id: id, email, full_name: fullName }, { onConflict: "user_id" }),
+    supabase.from("user_roles").insert({ user_id: id, role }),
+    supabase.from("platform_permissions").upsert({
+      user_id: id, can_access_finance_platform: false, can_access_business_platform: false, can_access_investor_platform: true,
+    }, { onConflict: "user_id" }),
+    // Recorded as completed because the role and access are already in place above.
+    supabase.from("pending_invitations").insert({
+      user_id: id, email, full_name: fullName, invited_role: role, platform_finance: false, platform_business: false,
+      platform_investor: true, invited_by: invitedBy, completed_at: new Date().toISOString(),
+    }),
+  ]);
+  for (const s of steps) if (s.error) console.error("Invitation step failed:", s.error);
 
-  // Create user profile
-  const { error: profileError } = await supabase
-    .from("user_profiles")
-    .upsert({
-      user_id: newUser.user.id,
-      email,
-      full_name: fullName,
-    }, { onConflict: "user_id" });
-
-  if (profileError) {
-    console.error("Error creating profile:", profileError);
-  }
-
-  // Assign role
-  if (role) {
-    const { error: roleError } = await supabase
-      .from("user_roles")
-      .insert({
-        user_id: newUser.user.id,
-        role,
-      });
-
-    if (roleError) {
-      console.error("Error assigning role:", roleError);
-    }
-  }
-
-  // Set platform permissions
-  if (platforms) {
-    const { error: permsError } = await supabase
-      .from("platform_permissions")
-      .upsert({
-        user_id: newUser.user.id,
-        can_access_finance_platform: platforms.finance,
-        can_access_business_platform: platforms.business,
-        can_access_investor_platform: platforms.investor,
-      }, { onConflict: "user_id" });
-
-    if (permsError) {
-      console.error("Error setting permissions:", permsError);
-    }
-  }
-
-  // Store invitation record
-  const { error: inviteError } = await supabase
-    .from("pending_invitations")
-    .insert({
-      user_id: newUser.user.id,
-      email,
-      full_name: fullName,
-      invited_role: role || "viewer",
-      platform_finance: platforms?.finance || false,
-      platform_business: platforms?.business || false,
-      platform_investor: platforms?.investor || false,
-      invited_by: invitedBy,
-      completed_at: new Date().toISOString(), // Mark as completed since we auto-confirm
+  let freeReports = false;
+  const months = Math.min(Math.max(Math.floor(Number(body.freeMonths) || 0), 0), 24);
+  if (months) {
+    const now = new Date(), end = new Date(now);
+    end.setMonth(end.getMonth() + months);
+    const { error } = await supabase.from("subscriptions").insert({
+      user_id: id, stripe_customer_id: "invited", stripe_subscription_id: `invited_${id}`, stripe_price_id: "invited",
+      plan_name: "Invited member", platform: "investor", status: "active",
+      current_period_start: now.toISOString(), current_period_end: end.toISOString(), cancel_at_period_end: true,
     });
-
-  if (inviteError) {
-    console.error("Error storing invitation:", inviteError);
+    if (error) console.error("Free reports not set:", error);
+    freeReports = !error;
   }
 
-  // Log audit entry
-  await supabase.from("audit_logs").insert({
-    user_id: invitedBy,
-    action: "user_invited",
-    resource_type: "user",
-    resource_id: newUser.user.id,
-    details: { email, role, platforms },
-    severity: "info",
-  });
+  const sent = await sendLink(supabase, { id, email, name: fullName, note: body.note, returning: false }, invitedBy);
+  return json({ success: true, ...sent, warning: months && !freeReports ? "The account was made, but the free reports could not be switched on." : undefined });
+}
 
-  // Send welcome email
-  let emailSent = false;
+async function resendLink(supabase: any, body: InviteRequest, by: string): Promise<Response> {
+  const { data } = await supabase.auth.admin.getUserById(body.userId ?? "");
+  const user = data?.user;
+  if (!user?.email) return json({ error: "That account was not found" }, 404);
+  if (await isAdminUser(supabase, user.id)) return json({ error: "Access links are for members. An admin account can't be opened by one." }, 400);
+  return json({
+    success: true,
+    ...await sendLink(supabase, { id: user.id, email: user.email, name: user.user_metadata?.full_name ?? "", note: body.note, returning: !!user.last_sign_in_at }, by),
+  });
+}
+
+/** Makes a link, replacing any earlier one, and emails it. The admin gets it back too, in case the email can't be sent. */
+async function sendLink(supabase: any, to: { id: string; email: string; name: string; note?: string; returning: boolean }, by: string) {
+  const { code, stored } = await newLink(to.id);
+  const { error } = await supabase.auth.admin.updateUserById(to.id, { app_metadata: { access_link: stored } });
+  if (error) throw error;
+  const url = accessUrl(SITE, code);
+
+  let emailSent = false, emailError = RESEND_API_KEY ? "" : "Email isn't set up (RESEND_API_KEY is missing).";
   if (RESEND_API_KEY) {
     try {
-      const resend = new Resend(RESEND_API_KEY);
-      const platformsList = Object.entries(platforms || {})
-        .filter(([_, hasAccess]) => hasAccess)
-        .map(([platform]) => platform.charAt(0).toUpperCase() + platform.slice(1))
-        .join(", ") || "None";
-
-      await resend.emails.send({
-        from: "FlowPulse Support <support@flowpulse.co.uk>",
-        to: [email],
-        subject: "Welcome to FlowPulse by Stanford Berkswell - Your Account Details",
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; padding: 40px; border-radius: 12px;">
-            <div style="text-align: center; margin-bottom: 30px;">
-              <h1 style="color: #2563eb; margin: 0;">Welcome to FlowPulse by Stanford Berkswell</h1>
-            </div>
-            
-            <p style="font-size: 16px; color: #374151;">Hi ${fullName},</p>
-            
-            <p style="font-size: 16px; color: #374151;">You have been invited to join FlowPulse. Your account is now active.</p>
-            
-            <div style="background: #f3f4f6; padding: 20px; border-radius: 8px; margin: 20px 0;">
-              <h3 style="margin: 0 0 15px 0; color: #1f2937;">Your Access Details</h3>
-              <table style="width: 100%;">
-                <tr>
-                  <td style="padding: 8px 0; color: #6b7280; width: 120px;">Role:</td>
-                  <td style="padding: 8px 0; color: #1f2937; font-weight: 600;">${(role || "viewer").replace("_", " ").toUpperCase()}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 8px 0; color: #6b7280;">Platform Access:</td>
-                  <td style="padding: 8px 0; color: #1f2937; font-weight: 600;">${platformsList}</td>
-                </tr>
-              </table>
-            </div>
-
-            <div style="background: #fef3c7; padding: 20px; border-radius: 8px; border-left: 4px solid #f59e0b; margin: 20px 0;">
-              <h3 style="margin: 0 0 15px 0; color: #92400e;">🔐 Login Credentials</h3>
-              <table style="width: 100%;">
-                <tr>
-                  <td style="padding: 8px 0; color: #78350f; width: 120px;">Email:</td>
-                  <td style="padding: 8px 0; color: #1f2937; font-weight: 600;">${email}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 8px 0; color: #78350f;">Password:</td>
-                  <td style="padding: 8px 0; color: #1f2937; font-weight: 600;"><code style="background: #fff; padding: 4px 8px; border-radius: 4px; font-family: monospace; font-size: 15px; letter-spacing: 1px; user-select: all;">${escapeHtml(tempPassword)}</code></td>
-                </tr>
-              </table>
-              <p style="margin: 15px 0 0 0; font-size: 14px; color: #92400e;">
-                ⚠️ <strong>Important:</strong> Please change your password after your first login.
-              </p>
-            </div>
-
-            <div style="text-align: center; margin: 30px 0;">
-              <a href="https://stanfordberkswell.co.uk/flowpulse/login-investor" 
-                 style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: white; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px;">
-                Login to FlowPulse →
-              </a>
-            </div>
-
-            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 30px 0;" />
-            
-            <p style="color: #9ca3af; font-size: 12px; text-align: center; margin: 0;">
-              © ${new Date().getFullYear()} FlowPulse by Stanford Berkswell. All rights reserved.<br/>
-              If you have any questions, contact our support team.
-            </p>
-          </div>
-        `,
+      const res = await new Resend(RESEND_API_KEY).emails.send({
+        from: "Stanford Berkswell <support@flowpulse.co.uk>", to: [to.email],
+        ...accessEmail({ name: to.name, url, note: to.note, returning: to.returning }),
       });
-      emailSent = true;
-    } catch (emailError) {
-      console.error("Error sending welcome email:", emailError);
+      // Resend reports a refusal in the answer; it does not throw.
+      if (res.error) emailError = res.error.message;
+      else emailSent = true;
+    } catch (e) {
+      emailError = e instanceof Error ? e.message : String(e);
     }
+    if (emailError) console.error("Access link not emailed:", emailError);
   }
-
-  return new Response(JSON.stringify({ 
-    success: true, 
-    user: newUser.user,
-    emailSent,
-    message: emailSent 
-      ? `User ${email} created and welcome email sent` 
-      : `User ${email} created (email not sent - check RESEND_API_KEY)`,
-  }), {
-    status: 200,
-    headers: { "Content-Type": "application/json", ...corsHeaders },
+  await supabase.from("audit_logs").insert({
+    user_id: by, action: "access_link_sent", resource_type: "user", resource_id: to.id, details: { email: to.email, emailSent }, severity: "info",
   });
+  return { emailSent, emailError: emailError || undefined, link: url, expires_at: stored.expires_at };
+}
+
+async function cancelLink(supabase: any, userId: string, by: string): Promise<Response> {
+  const { data } = await supabase.auth.admin.getUserById(userId ?? "");
+  if (!data?.user) return json({ error: "That account was not found" }, 404);
+  const { error } = await supabase.auth.admin.updateUserById(userId, { app_metadata: { access_link: null } });
+  if (error) throw error;
+  await supabase.from("audit_logs").insert({ user_id: by, action: "access_link_cancelled", resource_type: "user", resource_id: userId, severity: "info" });
+  return json({ success: true });
+}
+
+/** check_link says whose link it is without using it up, so an email scanner opening the page does no harm. open_link sets the password and ends the link. */
+async function useLink(supabase: any, body: InviteRequest): Promise<Response> {
+  const dead = () => json({ ok: false, reason: "This link has been used, cancelled or has run out." });
+  const code = readCode(body.code);
+  if (!code) return dead();
+  const { data } = await supabase.auth.admin.getUserById(code.userId);
+  const user = data?.user, stored = user?.app_metadata?.access_link;
+  if (!user || !(await linkWorks(stored, code.secret)) || await isAdminUser(supabase, user.id)) return dead();
+  if (body.action === "check_link") return json({ ok: true, email: user.email, name: user.user_metadata?.full_name ?? "" });
+
+  if (typeof body.password !== "string" || body.password.length < MIN_PASSWORD) return json({ ok: false, retry: true, reason: `Use at least ${MIN_PASSWORD} characters.` });
+  const { error } = await supabase.auth.admin.updateUserById(user.id, {
+    password: body.password, email_confirm: true,
+    app_metadata: { access_link: { sent_at: stored.sent_at, opened_at: new Date().toISOString() } },
+  });
+  // The link still works, so a password that was refused can be tried again.
+  if (error) return json({ ok: false, retry: true, reason: error.message });
+  await supabase.from("audit_logs").insert({ user_id: user.id, action: "access_link_opened", resource_type: "user", resource_id: user.id, severity: "info" });
+  return json({ ok: true, email: user.email });
 }
 
 async function deleteUser(supabase: any, userId: string): Promise<Response> {
@@ -512,33 +465,4 @@ async function updatePlatformAccess(supabase: any, userId: string, platform: str
     status: 200,
     headers: { "Content-Type": "application/json", ...corsHeaders },
   });
-}
-
-function generateSecurePassword(): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-  // Avoid & < > " which get HTML-encoded in emails
-  const specialChars = "!@#$%_-+=";
-  let password = "";
-  
-  // Ensure at least one of each type
-  password += chars.charAt(Math.floor(Math.random() * 26)); // Uppercase
-  password += chars.charAt(26 + Math.floor(Math.random() * 26)); // Lowercase
-  password += chars.charAt(52 + Math.floor(Math.random() * 8)); // Number
-  password += specialChars.charAt(Math.floor(Math.random() * specialChars.length)); // Special
-  
-  // Fill rest randomly
-  for (let i = 0; i < 8; i++) {
-    password += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  
-  // Shuffle
-  return password.split("").sort(() => Math.random() - 0.5).join("");
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

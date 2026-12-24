@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@18.5.0";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -49,6 +50,10 @@ serve(async (req) => {
       seatCount?: number;
     };
 
+    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
+    const { data: who } = await createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!).auth.getUser(token);
+    const memberEmail = who?.user?.email;
+
     if (!platform || !['finance', 'investor'].includes(platform)) {
       throw new Error('Invalid platform');
     }
@@ -87,6 +92,8 @@ serve(async (req) => {
       // when the customer's device/browser supports them (Safari/iOS for Apple Pay, Chrome/Android for Google Pay).
       payment_method_types: ['card'],
       billing_address_collection: 'auto',
+      // The payment is matched to the account by this email, so it is set from the account and can't be mistyped.
+      ...(memberEmail ? { customer_email: memberEmail } : {}),
       line_items: [
         {
           price_data: {

@@ -20,7 +20,7 @@ const corsHeaders = {
 const AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
 const MAX_STEPS = 6, EXPERT_STEPS = 16, EXPERT_MS = 270_000, ANALYSE_MS = 200_000;
 // The investment expert gets only the platform tools it needs, so each step sends fewer tokens.
-const EXPERT_SHARES = new Set(["query_table", "count_rows", "open_admin_tab", "set_sourcing_site", "approve_pending_item", "reject_pending_item", "update_record"]);
+const EXPERT_SHARES = new Set(["query_table", "count_rows", "open_admin_tab", "set_sourcing_site", "approve_pending_item", "reject_pending_item", "update_record", "generate_research_report"]);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
