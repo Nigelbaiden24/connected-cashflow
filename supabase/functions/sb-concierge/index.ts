@@ -123,8 +123,7 @@ Deno.serve(async (req) => {
     await log("visitor", text);
     must(await sb.from("site_chat_sessions").update({ message_count: session.message_count + 1, last_at: new Date().toISOString() }).eq("id", session.id));
 
-    const listed = await sb.from("opportunity_products").select("title,category,location,price,price_currency,basis:product_details->>price_basis")
-      .eq("platform", "stanford-berkswell").eq("status", "active").order("created_at", { ascending: false }).limit(30);
+    const listed = await sb.rpc("public_opportunities", { _platform: "stanford-berkswell" }).limit(30); // the public versions only, so the chat can't be talked into naming one
     const known = { side: session.side, asset_classes: session.asset_classes, wants: session.wants, budget: session.budget, timescale: session.timescale, experience: session.experience, summary: session.summary, has_contact: !!session.contact_consent_at };
     const system = systemPrompt({
       listings: listed.error ? null : (listed.data as unknown as Listed[]), known, page: page(body.page),

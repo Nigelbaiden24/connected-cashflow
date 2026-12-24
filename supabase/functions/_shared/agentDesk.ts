@@ -55,7 +55,7 @@ The scraper is your bulk search. It finds listings across many platforms; you de
 
 const LABEL: Record<string, (a: any) => string> = {
   web_research: (a) => `Searched: ${(a?.queries ?? []).slice(0, 3).map((q: unknown) => String(q).slice(0, 70)).join("; ")}`, read_web_page: (a) => `Read ${siteOf(String(a?.url ?? "")) ?? "a page"}`,
-  price_check: () => "Compared sale prices", project_returns: () => "Worked out costs and returns", save_deal: (a) => `Saved ${String(a?.title ?? "a deal").slice(0, 80)}`, create_deal_folder: () => "Started a deal folder",
+  price_check: () => "Compared sale prices", project_returns: () => "Worked out costs and returns", save_market_pick: (a) => `Saved ${String(a?.code ?? "a pick").slice(0, 40)} for approval`, save_deal: (a) => `Saved ${String(a?.title ?? "a deal").slice(0, 80)}`, create_deal_folder: () => "Started a deal folder",
   deal_flow: () => "Looked through the deal queue", run_scan: (a) => `Started a scan: ${(a?.categories ?? []).join(", ").replace(/_/g, " ")}`, assess_deal: () => "Recorded a verdict", find_price: () => "Researched a price", analyse_strategy: () => "Compared ways to make a return", find_platforms: (a) => `Looked for platforms: ${String(a?.subject ?? "").slice(0, 60)}`,
   write_document: (a) => `Wrote ${String(a?.title ?? "a document").slice(0, 80)}`, platform_status: () => "Checked platform status", ai_usage: () => "Checked AI usage", query_table: (a) => `Looked up ${String(a?.table ?? "records").replace(/_/g, " ")}`,
   count_rows: (a) => `Counted ${String(a?.table ?? "records").replace(/_/g, " ")}`, find_users: () => "Searched users",

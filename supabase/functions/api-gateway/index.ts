@@ -181,16 +181,14 @@ async function logUsage(
 
 // Only deals live on the Stanford Berkswell opportunities page, and only the fields that page already shows the public.
 async function queryOpportunities(supabase: any, params: any, offset: number, limit: number, sortBy: string, asc: boolean) {
-  const SORTABLE = ["created_at", "price", "title"];
-  let query = supabase.from("opportunity_products")
-    .select("id, title, category, sub_category, short_description, price, price_currency, location, country, thumbnail_url, created_at", { count: "exact" })
-    .eq("status", "active").eq("platform", "stanford-berkswell");
+  // The public versions only: no real title, place, picture or exact price leaves through the API.
+  const SORT: Record<string, string> = { price: "price_low", title: "title", created_at: "listed_week" };
+  let query = supabase.rpc("public_opportunities", { _platform: "stanford-berkswell" }, { count: "exact" });
   if (params.category) query = query.eq("category", params.category);
-  if (params.min_value) query = query.gte("price", parseFloat(params.min_value));
-  if (params.max_value) query = query.lte("price", parseFloat(params.max_value));
+  if (params.min_value) query = query.gte("price_low", parseFloat(params.min_value));
+  if (params.max_value) query = query.lte("price_low", parseFloat(params.max_value));
   if (params.search) query = query.ilike("title", `%${String(params.search).replace(/[%_,()]/g, " ")}%`);
-  query = query.order(SORTABLE.includes(sortBy) ? sortBy : "created_at", { ascending: asc }).range(offset, offset + limit - 1);
-  const { data, count, error } = await query;
+  const { data, count, error } = await query.order(SORT[sortBy] ?? "listed_week", { ascending: asc }).range(offset, offset + limit - 1);
   if (error) throw error;
   return { data, count };
 }

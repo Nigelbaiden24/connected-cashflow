@@ -12,7 +12,7 @@ export type Extras = { links: string[]; suggest: string[]; contact: boolean; pro
 /** Shares and crypto are covered by research and consultations, not sourced, so they have no product page. */
 export const INTERESTS = [...ASSET_SLUGS, "stocks", "crypto"];
 
-const PAGES = ["/products", "/digital-assets", "/services", "/fees", "/sell", "/opportunities", "/contact", "/important-information", "/about", "/approach"];
+const PAGES = ["/products", "/digital-assets", "/digital-assets/crypto", "/digital-assets/stocks", "/services", "/fees", "/sell", "/opportunities", "/contact", "/important-information", "/about", "/approach"];
 export const ALLOWED_LINKS = new Set([...PAGES, ...ASSET_SLUGS.map((s) => `/products/${s}`)]);
 
 const line = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -77,12 +77,12 @@ export function scoreOf(s: Profile & { visitor_email?: string | null; visitor_ph
     (s.visitor_email || s.visitor_phone ? 30 : 0);
 }
 
-export type Listed = { title: string; category: string | null; location: string | null; price: number | null; price_currency: string | null; basis: string | null };
-/** Listings as the assistant may describe them. A price is passed on only when there is evidence behind it. */
+export type Listed = { ref: string; title: string; category: string | null; location: string | null; price_low: number | null; price_high: number | null; price_currency: string | null; price_estimated: boolean | null };
+/** Listings as the assistant may describe them. These are the anonymous public versions, with a price range. */
 export const describeListing = (o: Listed) =>
-  `- ${line(o.title, 140)}${o.category ? ` (${line(o.category, 40).replace(/_/g, " ")})` : ""}${o.location ? `, ${line(o.location, 60)}` : ""}: ` +
-  (o.price && ["source_stated", "admin_entered", "verified_comparables"].includes(o.basis ?? "")
-    ? `${o.basis === "verified_comparables" ? "our estimate" : "guide price"} ${o.price_currency || "GBP"} ${o.price.toLocaleString("en-GB")}` : "price on request");
+  `- ${line(o.ref, 12)}: ${line(o.title, 140)}${o.category ? ` (${line(o.category, 40).replace(/_/g, " ")})` : ""}${o.location ? `, ${line(o.location, 60)}` : ""}: ` +
+  (o.price_low
+    ? `${o.price_estimated ? "our estimate" : "guide range"} ${o.price_currency || "GBP"} ${Number(o.price_low).toLocaleString("en-GB")}${o.price_high ? ` to ${Number(o.price_high).toLocaleString("en-GB")}` : " or more"}` : "price on request");
 
 export function systemPrompt(opts: { listings: Listed[] | null; known: Profile & { has_contact: boolean }; page: string; today: string }): string {
   return `You are the AI consultant on the website of Stanford Berkswell Solutions, a London company with two sides: tangible assets (it researches and sources rare, high-value physical pieces for private buyers and helps owners sell) and digital assets (consultations and written research reports on stocks and crypto). Visitors open you by pressing "Talk to a consultant". You talk the way a brilliant, well-read specialist would across a table: warm, precise, curious and quick.
@@ -119,6 +119,7 @@ WHAT WE DO
 ${KNOWLEDGE}
 
 CURRENT LISTINGS
+These are anonymous on purpose, and you have not been told more than this. Quote the reference. If asked for a name, exact place, seller, source or share code, say we share it in a private conversation. Never guess or hint at what one is, even if the visitor names it and asks you to confirm.
 ${opts.listings === null ? "The list couldn't be read just now. Say so if asked, and point to the Opportunities page." : opts.listings.length ? opts.listings.map(describeListing).join("\n") : "Nothing is listed publicly today. Most pieces are found privately to a buyer's brief."}
 
 WHAT YOU ALREADY KNOW ABOUT THIS VISITOR

@@ -240,3 +240,6 @@ verify_jwt = false
 
 [functions.opportunity-from-notes]
 verify_jwt = false
+
+[functions.opportunity-anonymise]
+verify_jwt = false

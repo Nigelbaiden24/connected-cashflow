@@ -52,10 +52,9 @@ Deno.serve(async (req) => {
         break;
       }
       case "deal_published": {
-        const { data: d } = await sb.from("opportunity_products").select("id,title,category,price,price_currency,location,product_details").eq("id", body.id).maybeSingle();
+        const { data: d } = await sb.rpc("public_opportunities", { _id: body.id }).maybeSingle() as { data: any }; // the public version: a phone notification must not name the deal
         if (!d) return json({ error: "Opportunity not found" }, 404);
-        const basis = d.product_details?.price_basis ?? d.product_details?.price_estimate_basis;
-        const price = d.price ? `${["source_stated", "admin_entered"].includes(basis) ? "" : "≈ "}${money(Number(d.price), d.price_currency || "GBP")}` : "";
+        const price = d.price_low ? `${money(Number(d.price_low), d.price_currency || "GBP")}${d.price_high ? ` to ${money(Number(d.price_high), d.price_currency || "GBP")}` : " or more"}` : "";
         msg = {
           topic: "deals",
           title: "New investment opportunity",
