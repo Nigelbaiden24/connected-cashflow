@@ -6584,6 +6584,105 @@ export type Database = {
         }
         Relationships: []
       }
+      opportunity_candidates: {
+        Row: {
+          asset_type: string
+          benchmark_at_decision: number | null
+          benchmark_code: string | null
+          benchmark_price: number | null
+          category: string
+          code: string
+          confidence: string
+          conversation_id: string | null
+          created_at: string
+          created_by: string | null
+          deal_id: string | null
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          horizon_months: number
+          id: string
+          market: string | null
+          name: string
+          packaged_at: string | null
+          price: number | null
+          price_at_decision: number | null
+          price_currency: string | null
+          research: NonNullable<Json>
+          score: number
+          status: string
+          supersedes: string | null
+          tier: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_type: string
+          benchmark_at_decision?: number | null
+          benchmark_code?: string | null
+          benchmark_price?: number | null
+          category: string
+          code: string
+          confidence: string
+          conversation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          deal_id?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          horizon_months?: number
+          id?: string
+          market?: string | null
+          name: string
+          packaged_at?: string | null
+          price?: number | null
+          price_at_decision?: number | null
+          price_currency?: string | null
+          research: NonNullable<Json>
+          score: number
+          status?: string
+          supersedes?: string | null
+          tier: string
+        }
+        Update: {
+          asset_type?: string
+          benchmark_at_decision?: number | null
+          benchmark_code?: string | null
+          benchmark_price?: number | null
+          category?: string
+          code?: string
+          confidence?: string
+          conversation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          deal_id?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          horizon_months?: number
+          id?: string
+          market?: string | null
+          name?: string
+          packaged_at?: string | null
+          price?: number | null
+          price_at_decision?: number | null
+          price_currency?: string | null
+          research?: NonNullable<Json>
+          score?: number
+          status?: string
+          supersedes?: string | null
+          tier?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "opportunity_candidates_supersedes_fkey"
+            columns: ["supersedes"]
+            isOneToOne: false
+            referencedRelation: "opportunity_candidates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       opportunity_inquiries: {
         Row: {
           company: string | null
@@ -6860,6 +6959,54 @@ export type Database = {
           year_built?: number | null
         }
         Relationships: []
+      }
+      opportunity_reviews: {
+        Row: {
+          benchmark_price: number | null
+          created_at: string
+          created_by: string | null
+          flag: string
+          id: string
+          made_by: string
+          note: string
+          opportunity_id: string
+          price: number | null
+          source_url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          benchmark_price?: number | null
+          created_at?: string
+          created_by?: string | null
+          flag: string
+          id?: string
+          made_by?: string
+          note: string
+          opportunity_id: string
+          price?: number | null
+          source_url?: string | null
+        }
+        Update: {
+          benchmark_price?: number | null
+          created_at?: string
+          created_by?: string | null
+          flag?: string
+          id?: string
+          made_by?: string
+          note?: string
+          opportunity_id?: string
+          price?: number | null
+          source_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "opportunity_reviews_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunity_candidates"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       orchestrated_reports: {
         Row: {
