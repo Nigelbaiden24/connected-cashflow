@@ -58,7 +58,7 @@ function currencyOf(sets: any[]): string | null {
 }
 
 /** Annual figures for the last four financial years, the newest balance sheet, and the latest quarter against a year before. */
-export function filedFigures(facts: any) {
+export function filedFigures(facts: any, most = 4) {
   const sets = [facts?.facts?.["us-gaap"], facts?.facts?.["ifrs-full"]].filter(Boolean), cur = currencyOf(sets); if (!cur) return null;
   const all = (tag: string): Fact[] => sets.flatMap((s) => (s?.[tag]?.units?.[cur] ?? []) as Fact[]);
   const pick = (label: string, tags: string[], ok: (f: Fact) => boolean) => {
@@ -66,7 +66,7 @@ export function filedFigures(facts: any) {
     for (const tag of tags) { const mine = new Map<string, Fact>(); for (const f of all(tag)) if (ok(f) && better(mine.get(f.end), f)) mine.set(f.end, f); for (const [end, f] of mine) if (!out.has(end)) out.set(end, { ...f, label, tag }); }
     return out;
   };
-  const flows = FLOWS.map(([l, t]) => pick(l, t, (f) => ANNUAL.test(f.form) && isYear(f))), ends = [...new Set(flows.slice(0, 3).flatMap((m) => [...m.keys()]))].sort().reverse().slice(0, 4);
+  const flows = FLOWS.map(([l, t]) => pick(l, t, (f) => ANNUAL.test(f.form) && isYear(f))), ends = [...new Set(flows.slice(0, 3).flatMap((m) => [...m.keys()]))].sort().reverse().slice(0, most);
   if (!ends.length) return null;
   const balances = BALANCES.map(([l, t]) => pick(l, t, (f) => !f.start)), newest = balances.flatMap((m) => [...m.keys()]).sort().at(-1) ?? ends[0]!;
   const years = ends.map((end) => {
@@ -114,6 +114,19 @@ async function cikOf(symbol: string): Promise<{ cik: number; name: string } | nu
   if (!tickers) { const d = await data("https://www.sec.gov/files/company_tickers.json", SEC_UA); if (!d) return undefined; tickers = new Map(Object.values(d as Record<string, any>).map((x) => [String(x.ticker).toUpperCase(), { cik: Number(x.cik_str), name: String(x.title) }])); }
   return tickers.get(symbol) ?? tickers.get(symbol.replace(/\./g, "-")) ?? null;
 }
+
+/** Everything a US-registered company has tagged, or null. */
+export async function secFacts(symbol: string): Promise<any> { const who = await cikOf(symbol); return who ? await data(`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(who.cik).padStart(10, "0")}.json`, SEC_UA, 40_000) : null; }
+
+/** A US-registered company's yearly filings, newest first, or null. */
+export async function annualFilings(symbol: string): Promise<{ name: string; list: { url: string; filed: string; form: string }[] } | null> {
+  const who = await cikOf(symbol); if (!who) return null; const d = await data(`https://data.sec.gov/submissions/CIK${String(who.cik).padStart(10, "0")}.json`, SEC_UA), f = d?.filings?.recent; if (!f) return null;
+  const yearly = (x: any) => (x.form as string[]).flatMap((form, i) => (/^(10-K|20-F)$/.test(form) && x.primaryDocument[i] ? [{ form, filed: x.filingDate[i] as string, url: `https://www.sec.gov/Archives/edgar/data/${who.cik}/${x.accessionNumber[i].replace(/-/g, "")}/${x.primaryDocument[i]}` }] : [])), list = yearly(f);
+  // Large banks file thousands of papers a month, so last year's report can be on an older page of the list.
+  if (list.length === 1) { const at = Date.parse(list[0]!.filed), back = (n: number) => new Date(at - n * 86_400_000).toISOString().slice(0, 10), pages = ((d.filings.files ?? []) as any[]).filter((p) => p.filingFrom <= back(320) && p.filingTo >= back(410)).slice(0, 6); for (const p of await Promise.all(pages.map((p) => data(`https://data.sec.gov/submissions/${p.name}`, SEC_UA)))) if (p?.form) list.push(...yearly(p)); list.sort((a, b) => (a.filed < b.filed ? 1 : -1)); }
+  return { name: short(d.name, 100), list: list.slice(0, 2) };
+}
+export const secPage = (url: string) => raw(url, SEC_UA, 45_000);
 
 async function usFilings(a: any, io: OfficialIO) {
   const symbol = String(a?.symbol ?? "").trim().toUpperCase(); if (!/^[A-Z0-9][A-Z0-9.\-]{0,11}$/.test(symbol)) return { error: "Give a US share code such as MSFT, or the company's SEC number." };

@@ -11,6 +11,7 @@ import { MARKET_NAMES, marketLabel } from "./marketsExpert.ts";
 import type { ExpertSession } from "./investmentExpert.ts";
 import { intelLabel } from "./intelligence/desk.ts";
 import { officialLabel } from "./officialData.ts";
+import { xrayLabel } from "./xray/desk.ts";
 import { analyseSavedDeal } from "./strategy/analyse.ts";
 
 /** The categories the scraper can search. */
@@ -62,7 +63,7 @@ const LABEL: Record<string, (a: any) => string> = {
   write_document: (a) => `Wrote ${String(a?.title ?? "a document").slice(0, 80)}`, platform_status: () => "Checked platform status", ai_usage: () => "Checked AI usage", query_table: (a) => `Looked up ${String(a?.table ?? "records").replace(/_/g, " ")}`,
   count_rows: (a) => `Counted ${String(a?.table ?? "records").replace(/_/g, " ")}`, find_users: () => "Searched users",
 };
-export const stepLabel = (name: string, args: any) => { try { return MARKET_NAMES.has(name) ? marketLabel(name, args) : LABEL[name]?.(args) ?? intelLabel(name, args) ?? officialLabel(name, args) ?? name.replace(/_/g, " "); } catch { return name.replace(/_/g, " "); } };
+export const stepLabel = (name: string, args: any) => { try { return MARKET_NAMES.has(name) ? marketLabel(name, args) : LABEL[name]?.(args) ?? intelLabel(name, args) ?? officialLabel(name, args) ?? xrayLabel(name, args) ?? name.replace(/_/g, " "); } catch { return name.replace(/_/g, " "); } };
 
 const lines = (v: unknown, n: number, max = 300) => (Array.isArray(v) ? v : []).map((x) => clean(x).slice(0, max)).filter(Boolean).slice(0, n);
 const uuid = (v: unknown) => /^[0-9a-f-]{36}$/i.test(String(v));
@@ -217,6 +218,12 @@ export class Desk {
     const hype = JSON.stringify([title, a.subtitle, blocks]).match(HYPE); if (hype) return { error: `Remove "${hype[0]}". Documents can't promise results or give personal advice.` };
     blocks.push({ t: "h", text: "Sources" }, { t: "table", head: ["", "Address"], rows: sources.map((u, i) => [String(i + 1), u]), widths: [8, 92] }, { t: "note", title: "Important information", text: NOTICE });
     const doc: DealDoc = { kicker: DOC_KINDS[kind]!, title, subtitle: clean(a.subtitle).slice(0, 160) || undefined, date: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" }), facts: [], blocks, footer: "Research only, not financial advice." };
+    const out = await this.saveDoc(doc, kind, title, sources.length); if (out.error) return out;
+    this.documents++;
+    return out;
+  }
+  /** Saves a finished document as PDF and Word, under Documents. */
+  async saveDoc(doc: DealDoc, kind: string, title: string, sources: number): Promise<any> {
     const stem = title.normalize("NFKD").replace(/[^\w .()-]+/g, "").replace(/\s+/g, " ").trim().slice(0, 80) || "Document", dir = `agent/${crypto.randomUUID()}`, store = this.sb.storage.from("deal-packages"), files: any[] = [];
     const [pdf, docx] = await Promise.all([toPdf(doc, null), toDocx(doc, null)]);
     for (const [bytes, ext, type] of [[pdf, "pdf", "application/pdf"], [docx, "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]] as const) {
@@ -224,9 +231,8 @@ export class Desk {
       if (error) { if (files.length) await store.remove(files.map((f) => f.path)); return { error: `The document wasn't saved: ${error.message}` }; }
       files.push({ name: `${stem}.${ext}`, kind: ext, path, bytes: bytes.length });
     }
-    const { data, error } = await this.sb.from("agent_documents").insert({ user_id: this.userId, conversation_id: this.conversation, kind, title, files, sources: sources.length }).select("id").single();
+    const { data, error } = await this.sb.from("agent_documents").insert({ user_id: this.userId, conversation_id: this.conversation, kind, title, files, sources }).select("id").single();
     if (error) { await store.remove(files.map((f) => f.path)); return { error: `The document wasn't saved: ${error.message}` }; }
-    this.documents++;
-    return { document: { id: data.id, title, kind: DOC_KINDS[kind], files }, where: "Documents, in the agent's menu" };
+    return { document: { id: data.id, title, kind: DOC_KINDS[kind] ?? doc.kicker, files }, where: "Documents, in the agent's menu" };
   }
 }
