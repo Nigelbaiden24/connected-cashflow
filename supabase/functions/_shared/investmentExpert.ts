@@ -150,6 +150,8 @@ export class ExpertSession {
   /** Addresses in anything shown to the agent may be opened. A page can't send it somewhere new with data in the link. */
   meet(text: string) { for (const m of text.matchAll(/https:\/\/[^\s"'<>\\)\]]+/g)) this.met.add(this.key(m[0].replace(/[.,;]+$/, ""))); }
 
+  /** Official figures fetched directly count as an opened page under their own address. Added to it if it was read already. */
+  record(url: string, text: string) { const k = this.key(url), have = this.pages.get(k); this.met.add(k); this.pages.set(k, { text: have && !have.text.includes(text) ? `${text}\n\n${have.text}` : have?.text ?? text, image: have?.image ?? null }); }
   /** Text of a page already opened in this request, or null. */
   pageText(u: string): string | null { return this.pages.get(this.key(u))?.text ?? null; }
 
