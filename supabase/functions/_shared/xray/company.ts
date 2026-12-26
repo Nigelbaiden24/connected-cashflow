@@ -11,7 +11,7 @@ export interface Company { symbol: string; name: string; sector: string; industr
 const COUNTRY: Record<string, string> = { ".L": "GB", ".DE": "DE", ".F": "DE", ".PA": "FR", ".AS": "NL", ".MI": "IT", ".MC": "ES", ".SW": "CH", ".ST": "SE", ".CO": "DK", ".OL": "NO", ".HE": "FI", ".BR": "BE", ".LS": "PT", ".IR": "IE", ".VI": "AT", ".WA": "PL", ".AT": "GR", ".IS": "TR", ".TA": "IL", ".T": "JP", ".HK": "HK", ".SS": "CN", ".SZ": "CN", ".NS": "IN", ".BO": "IN", ".KS": "KR", ".KQ": "KR", ".TW": "TW", ".TWO": "TW", ".SI": "SG", ".AX": "AU", ".NZ": "NZ", ".TO": "CA", ".V": "CA", ".SA": "BR", ".MX": "MX", ".SN": "CL", ".JO": "ZA", ".SR": "SA", ".QA": "QA", ".AE": "AE", ".JK": "ID", ".KL": "MY", ".BK": "TH" };
 const ending = (s: string) => (s.includes(".") ? s.slice(s.lastIndexOf(".")) : ""), codeOf = (v: unknown) => { const s = String(v ?? "").trim().toUpperCase(); return /^[A-Z0-9][A-Z0-9.\-&]{0,14}$/.test(s) ? s : null; };
 const LINES: Record<string, keyof Year> = { TotalRevenue: "revenue", GrossProfit: "gross", OperatingIncome: "operating", NetIncomeCommonStockholders: "net", OperatingCashFlow: "ops", CapitalExpenditure: "capex", FreeCashFlow: "fcf", TotalDebt: "debt", CashCashEquivalentsAndShortTermInvestments: "cash", StockholdersEquity: "equity", TotalAssets: "assets", OrdinarySharesNumber: "shares", InterestExpense: "interest", CashDividendsPaid: "dividends", TaxRateForCalcs: "tax", CurrentAssets: "current_assets", CurrentLiabilities: "current_debts", ReconciledDepreciation: "depreciation", MinorityInterest: "minority" };
-const BLANK: Omit<Year, "end"> = { revenue: null, gross: null, operating: null, net: null, ops: null, capex: null, fcf: null, debt: null, cash: null, equity: null, assets: null, shares: null, interest: null, dividends: null, tax: null, current_assets: null, current_debts: null, depreciation: null, minority: null };
+export const BLANK: Omit<Year, "end"> = { revenue: null, gross: null, operating: null, net: null, ops: null, capex: null, fcf: null, debt: null, cash: null, equity: null, assets: null, shares: null, interest: null, dividends: null, tax: null, current_assets: null, current_debts: null, depreciation: null, minority: null };
 export function kindOf(sector: string, industry: string): Kind {
   if (/^Financial/.test(sector) && /bank|insurance|capital markets|credit|mortgage|asset management|conglomerate/i.test(industry)) return "financial";
   if (/^Real Estate/.test(sector)) return "property";
@@ -45,7 +45,7 @@ export const page = (symbol: string) => `https://finance.yahoo.com/quote/${encod
 
 // ───────── Sums ─────────
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const has = (l: N[]): number[] => l.filter(isNum), mean = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null), median = (l: number[]) => { const s = [...l].sort((a, b) => a - b); return s.length ? (s[(s.length - 1) >> 1]! + s[s.length >> 1]!) / 2 : null; }, clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+export const has = (l: N[]): number[] => l.filter(isNum), mean = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null), median = (l: number[]) => { const s = [...l].sort((a, b) => a - b); return s.length ? (s[(s.length - 1) >> 1]! + s[s.length >> 1]!) / 2 : null; }, clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const over = (a: N, b: N) => (isNum(a) && isNum(b) && b > 0 ? a / b : null), pc = (a: N, b: N) => { const x = over(a, b); return x === null ? null : r1(x * 100); };
 const taxOf = (y: Year) => (isNum(y.tax) && y.tax > 0.05 && y.tax < 0.5 ? y.tax : 0.25);
 /** Money tied up in the business. Very light companies are given a floor so the return isn't absurd. */
@@ -89,13 +89,20 @@ export function strength(returns: { end: string; pct: number }[], cost: number):
 }
 
 export interface Assume { growth_pct: number; margin_pct: number }
-interface ValueIn { revenue: number; tax: number; sales_to_capital: number; cost: number; long_growth: number; edge: number; steady: number; net_debt: number; minority: number; shares: number; per_share: number }
+export interface ValueIn { revenue: number; tax: number; sales_to_capital: number; cost: number; long_growth: number; edge: number; steady: number; net_debt: number; minority: number; shares: number; per_share: number }
 /** Ten years of cash flow with growth fading to the long-term rate, then a steady state. Growth has to be paid for. */
 export function worth(a: Assume, v: ValueIn, cost = v.cost, g = v.long_growth): number {
   let rev = v.revenue, total = 0; const m = a.margin_pct / 100;
   for (let t = 1; t <= 10; t++) { const rate = t <= v.steady ? a.growth_pct : a.growth_pct + (g - a.growth_pct) * ((t - v.steady) / (10 - v.steady)), before = rev; rev *= 1 + rate / 100; total += (rev * m * (1 - v.tax) - Math.max(0, rev - before) / v.sales_to_capital) / Math.pow(1 + cost / 100, t); }
   const profit = rev * (1 + g / 100) * m * (1 - v.tax), end = (profit * (1 - Math.min(0.9, g / (cost + v.edge)))) / ((cost - g) / 100);
   return Math.max(0, ((total + end / Math.pow(1 + cost / 100, 10) - v.net_debt - v.minority) / v.shares) * v.per_share);
+}
+/** Extra return kept on new money: part of what has been earned so far, and none without a shown advantage. */
+export const edgeOf = (rating: Strength, earned: number, cost: number) => (rating === "None shown" ? 0 : r1(clamp((earned - cost) * (rating === "Strong" ? 0.75 : 0.5), 0, rating === "Strong" ? 25 : 15)));
+/** The inputs to the sums, from the accounts. The past test uses this too, so what is tested is what is used. */
+export function valueInputs(years: Year[], rate: Rate, rating: Strength, edge: number, x: Pick<ValueIn, "net_debt" | "minority" | "shares" | "per_share">): ValueIn {
+  const y = years.at(-1)!, caps = has(years.map((v) => { const k = capital(v); return k && isNum(v.revenue) ? v.revenue / k : null; }));
+  return { revenue: y.revenue!, tax: taxOf(y), sales_to_capital: clamp(median(caps) ?? 1.5, 0.3, 5), cost: rate.cost_of_capital, long_growth: rate.long_growth, edge, steady: rating === "Strong" ? 5 : 3, ...x };
 }
 /** The starting growth at which the sums give today's price. */
 export function impliedGrowth(price: number, margin_pct: number, v: ValueIn): number | null {
@@ -149,7 +156,7 @@ export const placed = (ratio: number) => `On the same sums it is ${ratio <= BASK
 export function position(price: number, middle: number, discount: number): string {
   const gap = (price / middle - 1) * 100; return gap <= -discount ? "Well below our middle value, by more than the discount asked for" : gap < -10 ? "Below our middle value, but not by enough for the uncertainty" : gap <= 10 ? "Around our middle value" : gap <= discount ? "Above our middle value" : "Well above our middle value";
 }
-const swing = (p: number[]) => { if (p.length < 60) return null; const l = p.slice(1).map((v, i) => Math.log(v / p[i]!)), m = mean(l)!; return r1(Math.sqrt(l.reduce((s, v) => s + (v - m) ** 2, 0) / (l.length - 1)) * Math.sqrt(52) * 100); };
+export const swing = (p: number[]) => { if (p.length < 60) return null; const l = p.slice(1).map((v, i) => Math.log(v / p[i]!)), m = mean(l)!; return r1(Math.sqrt(l.reduce((s, v) => s + (v - m) ** 2, 0) / (l.length - 1)) * Math.sqrt(52) * 100); };
 export function beta(a: { t: number[]; p: number[] }, b: { t: number[]; p: number[] }): number | null {
   const week = (t: number) => Math.round(t / 604_800), m = new Map(b.t.map((t, i) => [week(t), b.p[i]!])), x: [number, number][] = a.t.flatMap((t, i) => { const v = m.get(week(t)); return v ? [[a.p[i]!, v] as [number, number]] : []; }); if (x.length < 100) return null;
   const r = x.slice(1).map((v, i) => [v[0] / x[i]![0] - 1, v[1] / x[i]![1] - 1] as const), ma = mean(r.map((v) => v[0]))!, mb = mean(r.map((v) => v[1]))!, cov = r.reduce((s, v) => s + (v[0] - ma) * (v[1] - mb), 0), va = r.reduce((s, v) => s + (v[1] - mb) ** 2, 0); return va > 0 ? r1(cov / va) : null;
@@ -176,7 +183,7 @@ export async function companyXray(a: any, io: Io): Promise<any> {
   if (wanted.length < 3) notes.push("Fewer than three rivals were given. Name four to six, from every region they compete in."); if (peers.length && peers.every((p) => p.country === nameOf(c.country)) && peers.length > 1) notes.push("All the rivals are from one country. Add foreign ones if the business competes abroad.");
   const h = health(c), net = isNum(y.debt) ? y.debt - (y.cash ?? 0) : null, earned = mean(returns.map((v) => v.pct)) ?? 0,
     // A proven advantage fades slowly: new money keeps earning part of the extra return seen so far.
-    edge = strong.rating === "None shown" ? 0 : r1(clamp((earned - rate.cost_of_capital) * (strong.rating === "Strong" ? 0.75 : 0.5), 0, strong.rating === "Strong" ? 25 : 15)), margins = has(c.years.map((v) => pc(v.operating, v.revenue))), avgM = mean(margins), marginSwing = margins.length >= 3 && avgM && avgM > 0 ? ((Math.max(...margins) - Math.min(...margins)) / avgM) * 100 : null;
+    edge = edgeOf(strong.rating, earned, rate.cost_of_capital), margins = has(c.years.map((v) => pc(v.operating, v.revenue))), avgM = mean(margins), marginSwing = margins.length >= 3 && avgM && avgM > 0 ? ((Math.max(...margins) - Math.min(...margins)) / avgM) * 100 : null;
   let value: any = null, why: string | null = null;
   try {
     if (c.kind === "property") why = "Property companies are worth what their buildings are worth. Compare the price with net asset value in its latest report; cash flow sums mislead here.";
@@ -186,7 +193,7 @@ export async function companyXray(a: any, io: Io): Promise<any> {
     } else {
       const s = assumptions(c.years, c.kind, a, rate.long_growth); if (!s) why = "Too few years of sales and profit were found."; else if (s.middle.margin_pct <= 0) why = "It doesn't make an operating profit on average, so any value rests on a guess about the future. Judge its cash, its backers and its path to profit instead."; else if (net === null) why = "Its debt wasn't found, so the value of the shares can't be worked out.";
       else {
-        const caps = has(c.years.map((v) => { const k = capital(v); return k && isNum(v.revenue) ? v.revenue / k : null; })), v: ValueIn = { revenue: y.revenue!, tax: taxOf(y), sales_to_capital: clamp(median(caps) ?? 1.5, 0.3, 5), cost: rate.cost_of_capital, long_growth: rate.long_growth, edge, steady: strong.rating === "Strong" ? 5 : 3, net_debt: net, minority: Math.max(0, y.minority ?? 0), shares: c.shares!, per_share: 1 / c.fx }, per = (k: Assume, d = 0, g = 0) => r2(worth(k, v, v.cost + d, v.long_growth + g)), implied = impliedGrowth(c.price, s.middle.margin_pct, v);
+        const v = valueInputs(c.years, rate, strong.rating, edge, { net_debt: net, minority: Math.max(0, y.minority ?? 0), shares: c.shares!, per_share: 1 / c.fx }), per = (k: Assume, d = 0, g = 0) => r2(worth(k, v, v.cost + d, v.long_growth + g)), implied = impliedGrowth(c.price, s.middle.margin_pct, v);
         value = { method: "Ten years of cash flow with growth fading to the long-term rate, then a steady state.", low: per(s.low), middle: per(s.middle), high: per(s.high), assumptions: { low: s.low, middle: s.middle, high: s.high, tax_pct: r1(v.tax * 100), sales_per_unit_of_capital: r1(v.sales_to_capital), long_term_growth_pct: v.long_growth, return_on_new_money_at_the_end_pct: r1(v.cost + edge) }, sensitivity: { cost_of_capital: [r1(v.cost - 1), v.cost, r1(v.cost + 1)], long_growth: [r1(v.long_growth - 0.5), v.long_growth, r1(v.long_growth + 0.5)], values: [-0.5, 0, 0.5].map((g) => [-1, 0, 1].map((d) => per(s.middle, d, g))) }, price_implies: implied === null ? "Today's price can't be matched by any growth from -20% to 40% at the middle margin." : `Today's price needs sales growth of about ${implied}% a year at first, fading over ten years, at a ${s.middle.margin_pct}% margin.` }; notes.push(...s.notes);
         if (value.middle === 0) { why = "Debt is worth more than the business in the middle case, so the shares can't be given a sensible value."; value = null; }
       }

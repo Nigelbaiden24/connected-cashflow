@@ -1,7 +1,15 @@
 // The public version of an opportunity: enough to interest a buyer, nothing that lets them find it without us.
 // The real record is readable only by admins and by members it has been released to (migration 20261224150000).
 // This file is the leak check. The same file is used by the site (src/flowpulse/shared/anonymise.ts); keep them identical.
-export interface PublicVersion { headline: string; summary: string; area: string }
+export interface PublicVersion {
+  headline: string; summary: string; area: string;
+  /** The explanation, what makes it attractive, and what to weigh up. */
+  brief?: string | null; points?: string[]; weigh?: string | null;
+  /** Numbers with a source. */
+  figures?: { label: string; value: string; source: string }[];
+  /** A market price for this kind of asset, used only while the item has no confirmed price. */
+  guide?: { text: string; label: string; source: string } | null;
+}
 export interface RealDeal { title: string; location?: string | null; country?: string | null; category?: string | null; product_details?: Record<string, unknown> | null }
 
 /** Places wide enough to be harmless, and other capitalised words that identify nothing. Everything else with a capital is treated as a name. */
@@ -26,7 +34,7 @@ short term long mid mixed use build built let buy sell make made value growth de
 sports sport racing model edition limited special design series original signed graded certified vintage antique steel leather bronze oak malt grape barrel cellar boat yacht aircraft jet motorcycle
 short-stay serviced planning unplanned emerging established village city town farmstead residency golden visa programme program savings storage vault vaulted account platform lease leasing`.split(/\s+/));
 
-const words = (t: string) => t.match(/[\p{L}][\p{L}\p{N}'’&.-]*[\p{L}\p{N}]|[\p{L}]/gu) ?? [];
+const words = (t: string): string[] => t.match(/[\p{L}][\p{L}\p{N}'’&.-]*[\p{L}\p{N}]|[\p{L}]/gu) ?? [];
 const low = (w: string) => w.toLowerCase().replace(/['’]s$/, "").replace(/[.]+$/, "");
 const known = (p: string) => PLAIN.has(p) || WIDE.has(p) || (p.endsWith("s") && PLAIN.has(p.slice(0, -1))) || (p.endsWith("ies") && PLAIN.has(p.slice(0, -3) + "y"));
 const plainOf = (w: string) => { const l = low(w); return known(l) || l.split("-").every(known); };
@@ -40,11 +48,20 @@ function heldNames(d: RealDeal): string[] {
   return out;
 }
 
+const HYPE = /\b(guarantee[ds]?|risk[- ]free|undervalued|bargain|can'?t lose|no risk|high returns?|once[- ]in[- ]a[- ]lifetime|act (now|fast)|don'?t miss|must[- ]buy|sure to rise|will (rise|double|grow in value))\b/i;
+/** Shares, funds, futures and lending are regulated: they may be explained, never promoted. */
+export const regulatedLike = (d: RealDeal) => /^(stocks|crypto|mini_bonds|capital_protected_notes|copy_trading|fractional_pe_vc|private_market_platforms|thematics_packaged)$/.test(d.category ?? "") || /\b(funds?|etfs?|futures|bonds?|shares?|securities|loan notes?|lease program(me)?|royalty streams)\b|\btrust \([a-z]+\)/i.test(d.title);
+
 /** What is wrong with a public version, in words an admin (or the writer) can act on. Empty means nothing was found. */
 export function leaks(v: PublicVersion, deal: RealDeal): string[] {
-  const out = new Set<string>(), all = `${v.headline}. ${v.summary}`;
+  const out = new Set<string>(), all = [v.headline, v.summary, v.brief, ...(v.points ?? []), v.weigh, ...(v.figures ?? []).map((f) => f.label), v.guide?.label].filter(Boolean).join(". ");
   if (v.headline.trim().length < 8 || v.headline.length > 90) out.add("The headline should be 8 to 90 characters.");
   if (v.summary.trim().length < 20 || v.summary.length > 320) out.add("The summary should be 20 to 320 characters.");
+  if ((v.brief ?? "").length > 600 || (v.weigh ?? "").length > 300) out.add("Keep the explanation under 600 characters and the caution under 300.");
+  const hype = all.match(HYPE); if (hype) out.add(`"${hype[0]}" promises too much.`);
+  if (v.points?.length && regulatedLike(deal)) out.add("This looks like a regulated investment, so explain it without saying what makes it attractive.");
+  if (v.points?.length && !v.weigh) out.add("Say what to weigh up as well as what makes it attractive.");
+  if ((v.figures ?? []).some((f) => !f.label || !f.value || !f.source) || (v.guide && !(v.guide.text && v.guide.label && v.guide.source))) out.add("Every number needs a label and a source.");
   if (/https?:|www\.|@|\b[a-z0-9-]+\.(com|co|uk|net|org|io|eu|es|it|pt|gr|app)\b/i.test(`${all} ${v.area}`)) out.add("It contains a web or email address.");
   // Places in the record are secret unless they are a whole country or wider.
   const places = [...words(`${d(deal.location)} ${d(deal.country)}`)].filter((w) => /^\p{Lu}/u.test(w) && w.length > 2 && !plainOf(w) && !/^(global|multiple|nationwide|zones?|vaults?|marketplace|sales|sealed|auction|distribution|streets?|towns?|locations?|villages|areas?|multi-region|strategic|growth|high)$/i.test(w));

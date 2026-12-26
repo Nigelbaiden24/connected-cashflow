@@ -11,6 +11,7 @@ import { MARKET_NAMES, marketLabel } from "./marketsExpert.ts";
 import type { ExpertSession } from "./investmentExpert.ts";
 import { intelLabel } from "./intelligence/desk.ts";
 import { officialLabel } from "./officialData.ts";
+import { labLabel } from "./lab/desk.ts";
 import { xrayLabel } from "./xray/desk.ts";
 import { analyseSavedDeal } from "./strategy/analyse.ts";
 
@@ -63,7 +64,7 @@ const LABEL: Record<string, (a: any) => string> = {
   write_document: (a) => `Wrote ${String(a?.title ?? "a document").slice(0, 80)}`, platform_status: () => "Checked platform status", ai_usage: () => "Checked AI usage", query_table: (a) => `Looked up ${String(a?.table ?? "records").replace(/_/g, " ")}`,
   count_rows: (a) => `Counted ${String(a?.table ?? "records").replace(/_/g, " ")}`, find_users: () => "Searched users",
 };
-export const stepLabel = (name: string, args: any) => { try { return MARKET_NAMES.has(name) ? marketLabel(name, args) : LABEL[name]?.(args) ?? intelLabel(name, args) ?? officialLabel(name, args) ?? xrayLabel(name, args) ?? name.replace(/_/g, " "); } catch { return name.replace(/_/g, " "); } };
+export const stepLabel = (name: string, args: any) => { try { return MARKET_NAMES.has(name) ? marketLabel(name, args) : LABEL[name]?.(args) ?? intelLabel(name, args) ?? officialLabel(name, args) ?? xrayLabel(name, args) ?? labLabel(name, args) ?? name.replace(/_/g, " "); } catch { return name.replace(/_/g, " "); } };
 
 const lines = (v: unknown, n: number, max = 300) => (Array.isArray(v) ? v : []).map((x) => clean(x).slice(0, max)).filter(Boolean).slice(0, n);
 const uuid = (v: unknown) => /^[0-9a-f-]{36}$/i.test(String(v));

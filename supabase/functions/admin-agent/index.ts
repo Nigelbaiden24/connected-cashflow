@@ -11,6 +11,8 @@ import { Desk, DESK_BRIEF, DESK_NAMES, DESK_TOOLS, SCAN_CATEGORIES, stepLabel } 
 import { describeIntel, INTEL_ACTION_NAMES, INTEL_ACTIONS, INTEL_BRIEF, INTEL_NAMES, INTEL_TOOLS, OpportunityDesk, runIntelAction } from "../_shared/intelligence/desk.ts";
 import { OFFICIAL_BRIEF, OFFICIAL_NAMES, OFFICIAL_TOOLS, runOfficial } from "../_shared/officialData.ts";
 import { XRAY_BRIEF, XRAY_NAMES, XRAY_TOOLS, XrayDesk } from "../_shared/xray/desk.ts";
+import { LAB_ACTION_NAMES, LAB_BRIEF, LAB_NAMES, LAB_TOOLS, LabDesk, runLabAction } from "../_shared/lab/desk.ts";
+import { challenge } from "../_shared/lab/critic.ts";
 import { toPdf } from "../_shared/dealPackage/pdf.ts";
 import { toDocx } from "../_shared/dealPackage/word.ts";
 import { EXPERT_BRIEF, EXPERT_NAMES, EXPERT_TOOLS, ExpertSession } from "../_shared/investmentExpert.ts";
@@ -428,6 +430,7 @@ Deno.serve(async (req) => {
     // Confirmed action from the UI.
     if (body?.execute?.tool) {
       const { tool, args } = body.execute;
+      if (LAB_ACTION_NAMES.has(tool)) { try { return json({ ok: true, result: await runLabAction(sb, tool, args ?? {}, caller.userId) }); } catch (e) { return json({ ok: false, error: (e as Error).message }); } }
       if (!ACTION_NAMES.has(tool)) return json({ ok: false, error: "Unknown action" }, 400);
       try {
         const result = await runAction(sb, tool, args ?? {}, auth, caller.userId);
@@ -452,13 +455,13 @@ Deno.serve(async (req) => {
     const PRO = "google/gemini-2.5-pro", model = body?.deep ? PRO : "google/gemini-2.5-flash";
     const context = typeof body?.context === "string" ? `\n\nThe admin is currently on the "${body.context.slice(0, 60)}" tab.` : "";
     const messages: any[] = [
-      { role: "system", content: `${expert ? EXPERT_BRIEF + DESK_BRIEF + INTEL_BRIEF + OFFICIAL_BRIEF + XRAY_BRIEF : PLAYBOOK}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}` },
+      { role: "system", content: `${expert ? EXPERT_BRIEF + DESK_BRIEF + INTEL_BRIEF + OFFICIAL_BRIEF + XRAY_BRIEF + LAB_BRIEF : PLAYBOOK}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}` },
       ...history,
     ];
-    const all = [...READ_TOOLS, ...ACTION_TOOLS], tools = expert ? [...EXPERT_TOOLS, ...DESK_TOOLS, ...INTEL_TOOLS, ...OFFICIAL_TOOLS, ...XRAY_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))] : all, allowed = new Set(tools.map((t) => t.function.name));
+    const all = [...READ_TOOLS, ...ACTION_TOOLS], tools = expert ? [...EXPERT_TOOLS, ...DESK_TOOLS, ...INTEL_TOOLS, ...OFFICIAL_TOOLS, ...XRAY_TOOLS, ...LAB_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))] : all, allowed = new Set(tools.map((t) => t.function.name));
     const session = new ExpertSession(sb, auth, caller.userId);
     for (const m of history) session.meet(m.content);
-    const conversation = /^[0-9a-f-]{36}$/i.test(String(body?.conversation_id)) ? String(body.conversation_id) : null, desk = new Desk(sb, auth, caller.userId, session, conversation), intel = new OpportunityDesk(sb, caller.userId, session, conversation), xray = new XrayDesk(session, (doc, kind, title, n) => desk.saveDoc(doc, kind, title, n));
+    const conversation = /^[0-9a-f-]{36}$/i.test(String(body?.conversation_id)) ? String(body.conversation_id) : null, desk = new Desk(sb, auth, caller.userId, session, conversation), lab = new LabDesk(sb, caller.userId, session), intel = new OpportunityDesk(sb, caller.userId, session, conversation, (c) => challenge(c)), xray = new XrayDesk(session, (doc, kind, title, n) => desk.saveDoc(doc, kind, title, n), { valuation: (n) => lab.valuation(n), challenge: (c) => challenge(c), keep: (x, view, id) => lab.keep(x, view, id) });
     // The conversation is saved as it goes, so the page can show each step and nothing is lost if it's closed.
     const save = async (patch: Record<string, unknown>) => { if (conversation) await sb.from("agent_conversations").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", conversation).then(() => {}, () => {}); };
     const started = Date.now(), steps = expert ? EXPERT_STEPS : MAX_STEPS;
@@ -500,13 +503,14 @@ Deno.serve(async (req) => {
             result = { status: "awaiting_admin_confirmation", proposal_id: id, note: "Not executed yet. The admin sees a Confirm card." };
           } else {
             activity.push(name); steps_done.push(stepLabel(name, args)); await save({ progress: steps_done.slice(-40) });
-            if (EXPERT_NAMES.has(name) || INTEL_NAMES.has(name) || OFFICIAL_NAMES.has(name) || XRAY_NAMES.has(name) || ["assess_deal", "find_platforms", "find_price", "analyse_strategy"].includes(name)) researched = true;
-            try { result = DESK_NAMES.has(name) ? await desk.run(name, args) : INTEL_NAMES.has(name) ? await intel.run(name, args) : XRAY_NAMES.has(name) ? await xray.run(name, args) : OFFICIAL_NAMES.has(name) ? await runOfficial(name, args, { record: (u, t) => session.record(u, t), meet: (t) => session.meet(t) }) : EXPERT_NAMES.has(name) ? await session.run(name, args) : await runRead(sb, name, args); } catch (e) { result = { error: (e as Error).message }; }
+            if (EXPERT_NAMES.has(name) || INTEL_NAMES.has(name) || OFFICIAL_NAMES.has(name) || XRAY_NAMES.has(name) || LAB_NAMES.has(name) || ["assess_deal", "find_platforms", "find_price", "analyse_strategy"].includes(name)) researched = true;
+            try { result = DESK_NAMES.has(name) ? await desk.run(name, args) : INTEL_NAMES.has(name) ? await intel.run(name, args) : XRAY_NAMES.has(name) ? await xray.run(name, args) : LAB_NAMES.has(name) ? await lab.run(name, args) : OFFICIAL_NAMES.has(name) ? await runOfficial(name, args, { record: (u, t) => session.record(u, t), meet: (t) => session.meet(t) }) : EXPERT_NAMES.has(name) ? await session.run(name, args) : await runRead(sb, name, args); } catch (e) { result = { error: (e as Error).message }; }
             // A deal the agent saves is analysed there and then, so the answer can explain how it would make a return.
             if (name === "save_deal" && result?.opportunity_id && !result.already_saved) {
               if (Date.now() - started > ANALYSE_MS) result.strategy = "Not analysed yet: time is short. Say that Analyse on the deal does it.";
               else { steps_done.push(stepLabel("analyse_strategy", {})); await save({ progress: steps_done.slice(-40) }); result.strategy = await desk.strategy({ deal_id: result.opportunity_id }).catch((e: Error) => ({ error: e.message })); }
             }
+            const kept = await lab.after(name, args, result); if (kept) result.prices_kept_for_next_time = kept;
             if (result?.error) steps_done[steps_done.length - 1] += ": not available";
             if (result?.started) folders.push(result);
             if (result?.scan) scans.push(result.scan);
@@ -515,7 +519,7 @@ Deno.serve(async (req) => {
             if (result?.submitted) opportunities.push(result.opportunity);
             if (result?.started || result?.saved || result?.scan || result?.assessed || result?.document || result?.submitted || result?.reviewed) await sb.from("audit_logs").insert({ user_id: caller.userId, action: `admin_agent.${name}`, details: { result } } as any).then(() => {}, () => {});
           }
-          const content = JSON.stringify(result) ?? "{}", cap = expert ? (INTEL_NAMES.has(name) || OFFICIAL_NAMES.has(name) || XRAY_NAMES.has(name) ? 9500 : 7000) : 10000;
+          const content = JSON.stringify(result) ?? "{}", cap = expert ? (INTEL_NAMES.has(name) || OFFICIAL_NAMES.has(name) || XRAY_NAMES.has(name) || LAB_NAMES.has(name) ? 9500 : 7000) : 10000;
           if (name === "query_table") session.meet(content);
           messages.push({ role: "tool", tool_call_id: call.id, content: content.length > cap ? content.slice(0, cap) + "…(truncated)" : content });
         }

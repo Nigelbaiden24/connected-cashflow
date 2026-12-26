@@ -7,7 +7,7 @@ export interface OfficialIO { record: (url: string, text: string) => void; meet:
 type Num = number | null;
 const UA = "FlowPulse research client";
 /** The SEC asks automated readers to say who they are. This is the contact FlowPulse already gives it in analyst-pipeline. */
-const SEC_UA = "FlowPulse Analyst contact@flowpulse.co.uk";
+export const SEC_UA = "FlowPulse Analyst contact@flowpulse.co.uk";
 const DAY = 86_400_000;
 
 async function raw(url: string, ua = UA, ms = 20_000): Promise<string | null> {
