@@ -139,7 +139,7 @@ BEGIN
          v_type,
          'info',
          v_type,
-         NEW.id::text,
+         NEW.id,
          v_action_url
   FROM public.user_profiles up;
   RETURN NEW;
@@ -179,7 +179,7 @@ END;
 $$;
 UPDATE public.investor_alerts SET title = '🔔 New Opportunity: SB-' || upper(left(replace(metadata->>'entity_id', '-', ''), 6))
 WHERE alert_type = 'opportunity' AND metadata->>'source' = 'auto_trigger' AND metadata->>'entity_id' IS NOT NULL;
-UPDATE public.business_notifications SET message = 'Opportunity: SB-' || upper(left(replace(entity_id, '-', ''), 6))
+UPDATE public.business_notifications SET message = 'Opportunity: SB-' || upper(left(replace(entity_id::text, '-', ''), 6))
 WHERE entity_type = 'opportunity' AND entity_id IS NOT NULL;
 
 -- 7) Public versions of the opportunities already live on 2026-12-24.
