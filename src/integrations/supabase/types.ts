@@ -6960,6 +6960,36 @@ export type Database = {
         }
         Relationships: []
       }
+      opportunity_releases: {
+        Row: {
+          opportunity_id: string
+          released_at: string
+          released_by: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          opportunity_id: string
+          released_at?: string
+          released_by?: string | null
+          user_id: string
+        }
+        Update: {
+          opportunity_id?: string
+          released_at?: string
+          released_by?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "opportunity_releases_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunity_products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       opportunity_reviews: {
         Row: {
           benchmark_price: number | null
@@ -7004,6 +7034,42 @@ export type Database = {
             columns: ["opportunity_id"]
             isOneToOne: false
             referencedRelation: "opportunity_candidates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      opportunity_teasers: {
+        Row: {
+          area: string
+          headline: string
+          opportunity_id: string
+          summary: string
+          updated_at: string
+          written_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          area?: string
+          headline: string
+          opportunity_id: string
+          summary: string
+          updated_at?: string
+          written_by?: string | null
+        }
+        Update: {
+          area?: string
+          headline?: string
+          opportunity_id?: string
+          summary?: string
+          updated_at?: string
+          written_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "opportunity_teasers_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: true
+            referencedRelation: "opportunity_products"
             referencedColumns: ["id"]
           },
         ]
@@ -11177,6 +11243,28 @@ export type Database = {
       promote_realtime_alert: {
         Args: { _id: string; _platform?: string }
         Returns: Json
+      }
+      public_opportunities: {
+        Args: { _id?: string; _platform?: string }
+        Returns: {
+          category: string
+          conviction: number
+          featured: boolean
+          id: string
+          liquidity: number
+          listed_week: string
+          location: string
+          price_currency: string
+          price_estimated: boolean
+          price_high: number
+          price_low: number
+          quality: number
+          ref: string
+          risk: number
+          short_description: string
+          title: string
+          value_score: number
+        }[]
       }
       rate_portfolio_review: {
         Args: { _feedback?: string; _id: string; _rating: number }
