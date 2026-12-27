@@ -1,6 +1,6 @@
 // Writes a DealDoc as an editable Word document with real headings, lists and tables.
-import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, Packer, PageNumber, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, VerticalAlign, WidthType } from "npm:docx@9.5.1";
-import { BRAND, type DealDoc } from "./content.ts";
+import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, ImageRun, LevelFormat, Packer, PageNumber, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, VerticalAlign, WidthType } from "npm:docx@9.5.1";
+import { BRAND, cellOf, type Chart, dateText, type DealDoc, money } from "./content.ts";
 import type { Photo } from "./photo.ts";
 
 const W = 9638, NAVY = "0B1F3A", MUTED = "64748B", GOLD = "B08D57", PALE = "F4F6F9", LINE = "DCE2EA";
@@ -11,12 +11,21 @@ const safe = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/
 const text = (s: string, o: Record<string, unknown> = {}) => new TextRun({ text: safe(s), ...o });
 const para = (s: string, o: Record<string, unknown> = {}, p: Record<string, unknown> = {}) => new Paragraph({ children: [text(s, o)], ...p });
 
-function table(head: string[], rows: string[][], widths: number[]): Table {
-  const ws = widths.map((w) => Math.round((w / 100) * W)), margins = { top: 90, bottom: 90, left: 110, right: 110 };
-  const row = (cells: string[], top: boolean) => new TableRow({ tableHeader: top, cantSplit: true, children: cells.map((s, i) => new TableCell({
-    width: { size: ws[i]!, type: WidthType.DXA }, margins, verticalAlign: VerticalAlign.TOP, borders: { top: none, left: none, right: none, bottom: rule },
-    shading: top ? { type: ShadingType.CLEAR, fill: NAVY, color: "auto" } : undefined, children: [para(s, { size: 18, bold: top, color: top ? "FFFFFF" : undefined }, { spacing: { before: 0, after: 0 } })] })) });
-  return new Table({ width: { size: W, type: WidthType.DXA }, columnWidths: ws, rows: [row(head, true), ...rows.map((r) => row(r, false))] });
+const FIGURE = /^(?:-?[£$€]?[\d,.]+(?:[kmb]|bn)?%?|n\/a|)$/i;
+function table(head: string[], rows: string[][], widths: number[], group = false): Table {
+  const ws = widths.map((w) => Math.round((w / 100) * W)), margins = { top: 80, bottom: 80, left: 110, right: 110 }, body = rows.map((r) => r.map(cellOf));
+  const num = head.map((_, i) => body.some((r) => /\d/.test(r[i]?.text ?? "")) && body.every((r) => FIGURE.test(r[i]?.text ?? "")));
+  const row = (cells: { text: string; url?: string }[], top: boolean, same = false) => { const total = !top && /^total\b/i.test(cells[0]?.text ?? ""); return new TableRow({ tableHeader: top, cantSplit: true, children: cells.map((s, i) => {
+    const run = text(same && i === 0 ? "" : s.text, { size: 18, bold: top || total, color: top ? "FFFFFF" : s.url ? "1F5FBF" : num[i] && s.text.startsWith("-") ? "B3261E" : undefined });
+    return new TableCell({ width: { size: ws[i]!, type: WidthType.DXA }, margins, verticalAlign: VerticalAlign.TOP, borders: { top: none, left: none, right: none, bottom: rule },
+      shading: top || total ? { type: ShadingType.CLEAR, fill: top ? NAVY : PALE, color: "auto" } : undefined,
+      children: [new Paragraph({ alignment: num[i] ? AlignmentType.RIGHT : AlignmentType.LEFT, spacing: { before: 0, after: 0 }, children: [s.url ? new ExternalHyperlink({ link: s.url, children: [run] }) : run] })] }); }) }); };
+  return new Table({ width: { size: W, type: WidthType.DXA }, columnWidths: ws, rows: [row(head.map((text) => ({ text })), true), ...body.map((r, i) => row(r, false, group && i > 0 && r[0]?.text === body[i - 1]![0]?.text))] });
+}
+/** Word shows a chart's figures as a table, so they stay editable. */
+function chartRows(g: Chart): [string[], string[][], number[]] {
+  if (g.kind === "bars") return [["Route", "Case", "Each year"], g.groups.flatMap((q) => q.bars.map((b) => [q.name, b.label, `${(b.value * 100).toFixed(1).replace(/\.0$/, "")}%`])), [50, 25, 25]];
+  return [["Date", "What", "Value"], g.points.map((q) => [dateText(q.date), q.label, money(q.value, g.currency)]), [22, 53, 25]];
 }
 const gap = (after = 120) => new Paragraph({ spacing: { before: 0, after }, children: [] });
 
@@ -31,6 +40,7 @@ export async function toDocx(d: DealDoc, photo: Photo | null): Promise<Uint8Arra
     const s = Math.min(642 / photo.width, 300 / photo.height);
     body.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 180 }, children: [new ImageRun({ type: photo.kind, data: photo.bytes, transformation: { width: Math.round(photo.width * s), height: Math.round(photo.height * s) }, altText: { title: "Deal photo", description: d.title, name: "Photo" } })] }));
   }
+  if (d.photo && photo && d.photoNote) body.push(para(d.photoNote, { size: 16, color: MUTED }, { alignment: AlignmentType.CENTER }));
   if (d.facts.length) {
     const ws = [3213, 3213, 3212], rows: TableRow[] = [];
     for (let i = 0; i < d.facts.length; i += 3) rows.push(new TableRow({ cantSplit: true, children: ws.map((w, k) => {
@@ -44,7 +54,10 @@ export async function toDocx(d: DealDoc, photo: Photo | null): Promise<Uint8Arra
     if (b.t === "h") body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, keepNext: true, children: [text(b.text)] }));
     else if (b.t === "p") body.push(para(b.text));
     else if (b.t === "ul") b.items.forEach((s) => body.push(para(s, {}, { numbering: { reference: "dots", level: 0 }, spacing: { after: 60 } })));
-    else if (b.t === "table") body.push(table(b.head, b.rows, b.widths), gap());
+    else if (b.t === "table") body.push(table(b.head, b.rows, b.widths, b.group), gap());
+    else if (b.t === "chart") { if (b.chart.kind !== "sales") { const [h, r, ws] = chartRows(b.chart); body.push(para(b.title, { bold: true, color: NAVY }, { keepNext: true }), table(h, r, ws, b.chart.kind === "bars"), para(b.caption, { size: 17, color: MUTED }, { spacing: { before: 60 } })); } }
+    else if (b.t === "stats") body.push(table(["Key figure", "Amount", "Note"], b.items.map((q) => [q.label, q.value, q.note ?? ""]), [32, 24, 44]), gap());
+    else if (b.t === "split") for (const q of [b.left, b.right]) { body.push(para(q.title, { bold: true, color: NAVY }, { keepNext: true, spacing: { after: 60 } })); q.items.forEach((s) => body.push(para(s, {}, { numbering: { reference: "dots", level: 0 }, spacing: { after: 60 } }))); }
     else if (b.t === "note") body.push(gap(60), new Table({ width: { size: W, type: WidthType.DXA }, columnWidths: [W], borders: BARE, rows: [new TableRow({ cantSplit: true, children: [new TableCell({
       width: { size: W, type: WidthType.DXA }, shading: { type: ShadingType.CLEAR, fill: PALE, color: "auto" }, margins: { top: 140, bottom: 140, left: 200, right: 200 },
       children: [para(b.title, { bold: true, size: 18, color: NAVY }, { spacing: { after: 40 } }), para(b.text, { size: 17, color: "475569" }, { spacing: { after: 0 } })] })] })] }));

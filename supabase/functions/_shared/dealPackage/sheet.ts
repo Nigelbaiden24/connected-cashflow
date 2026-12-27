@@ -2,6 +2,7 @@
 // Excel XML because a full spreadsheet library is too heavy for an edge function.
 import { strToU8, zipSync } from "npm:fflate@0.8.2";
 import { BRAND, factsOf, priceOf, type Deal } from "./content.ts";
+import type { SaleCase } from "./figures.ts";
 import { costsOf, type Comp, type Forecast, type Terms } from "./finance.ts";
 
 // Style numbers match the cellXfs order in STYLES.
@@ -14,7 +15,7 @@ const esc = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g
 const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 function sheetXml(s: Sheet): string {
-  const rows = s.rows.map((r, i) => `<row r="${i + 1}"${i === 0 ? ' ht="30" customHeight="1"' : ""}>${r.map((c, k) => {
+  const rows = s.rows.map((r, i) => `<row r="${i + 1}"${i < 2 ? ` ht="${i ? 34 : 30}" customHeight="1"` : ""}>${r.map((c, k) => {
     if (!c) return "";
     const at = `r="${String.fromCharCode(65 + k)}${i + 1}" s="${c.s}"`;
     if (c.f) return `<c ${at}${typeof c.v === "string" ? ' t="str"' : ""}><f>${esc(c.f)}</f><v>${esc(String(c.v ?? 0))}</v></c>`;
@@ -35,14 +36,14 @@ function styles(currency: string): string {
     xf(164, 0, 0, 1), xf(165, 0, 0, 1), xf(164, 4, 4, 1), xf(165, 4, 4, 1), xf(0, 5, 0, 0, 'wrapText="1"'), xf(0, 4, 4, 1)].join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 }
 
-export interface SheetData { terms?: Terms; forecast?: Forecast | null; comps?: (Comp & { from: string })[] }
+export interface SheetData { terms?: Terms; assumed?: string[]; resale?: SaleCase[] | null; forecast?: Forecast | null; comps?: (Comp & { from: string })[] }
 export function toXlsx(deal: Deal, x: SheetData = {}): Uint8Array {
   const T = x.terms ?? {}, r2 = (n: number) => Math.round(n * 100) / 100;
   const p = priceOf(deal), P = p.amount ?? 0, K = costsOf(P, T), feePct = (T.fee_pct ?? 0) / 100, other = r2(K.buying - P - P * feePct), sell = (T.selling_pct ?? 0) / 100, spent = r2(K.buying + K.yearly), got = r2(P * (1 - sell)), t = (v: string, s: number = S.text): Cell => ({ v, s });
   const ret = spent ? r2(((got - spent) / spent) * 1e4) / 1e4 : "";
   // Costs come from the figures saved for this deal and start at zero otherwise: the sheet never invents one.
   const costs: Sheet = { name: "Costs and return", cols: [38, 18, 62], merges: ["A2:C2"], rows: [
-    [t("Costs and return", S.title)], [t("Change the blue figures on a cream background. Everything else works itself out. A zero means no figure has been confirmed yet.", S.note)], [],
+    [t("Costs and return", S.title)], [t(`Change the blue figures on a cream background. Everything else works itself out. ${x.assumed?.length ? `Not confirmed yet, so allowances are used: ${x.assumed.join("; ")}.` : "A zero means no figure has been confirmed yet."}`, S.note)], [],
     [t("Your figures", S.head), t("", S.head), t("Note", S.head)],
     [t("Purchase price", S.label), { v: P, s: S.inMoney }, t(p.basis)],
     [t("Our fee, % of price", S.label), { v: feePct, s: S.inPct }, t("Add auction fees, tax or duty here if they are a share of the price")],
@@ -78,6 +79,11 @@ export function toXlsx(deal: Deal, x: SheetData = {}): Uint8Array {
       { f: `$B$3*(1+B${n})^C${n}`, v: r2(sale), s: S.money }, { f: `D${n}*(1-'Costs and return'!$B$12)`, v: r2(take), s: S.money }, { f: `'Costs and return'!$B$5*(1+'Costs and return'!$B$6)+'Costs and return'!$B$7+'Costs and return'!$B$8*C${n}`, v: r2(out), s: S.money },
       { f: `E${n}-F${n}`, v: r2(take - out), s: S.money }, { f: `IF(AND(E${n}>0,F${n}>0),(E${n}/F${n})^(1/C${n})-1,"")`, v: out > 0 ? Math.pow(take / out, 1 / y.year) - 1 : "", s: S.pct }]; }),
   ] } : null;
+  const R = x.resale, quick: Sheet | null = R?.length ? { name: "Quick resale", cols: [28, 18, 18, 18, 18, 14], merges: ["A2:F2"], freeze: 4, rows: [
+    [t("Resale within a year", S.title)], [t("Sale prices come from similar sales. Change the blue prices to test your own. Not a promise.", S.note)], [], ["Case", "Sale price", "You receive", "Total spent", "Profit or loss", "Each year"].map((q) => t(q, S.head)),
+    ...R.map((q, i): Cell[] => { const n = i + 5; return [t(q.name, S.label), { v: q.sale, s: S.inMoney }, { f: `B${n}*(1-'Costs and return'!$B$12)`, v: r2(q.sale * (1 - sell)), s: S.money }, { f: "'Costs and return'!$B$5*(1+'Costs and return'!$B$6)+'Costs and return'!$B$7+'Costs and return'!$B$8", v: spent, s: S.money },
+      { f: `C${n}-D${n}`, v: r2(q.sale * (1 - sell) - spent), s: S.money }, { f: `IF(D${n}>0,C${n}/D${n}-1,"")`, v: spent ? (q.sale * (1 - sell)) / spent - 1 : "", s: S.pct }]; }),
+  ] } : null;
   const comp: Sheet = { name: "Comparable sales", cols: [44, 16, 18, 18, 48], merges: ["A2:E2"], freeze: 4, rows: [
     [t("Comparable sales", S.title)], [t("Completed sales found in the research. Add more with evidence. Asking prices don't count. The average updates as you type.", S.note)], [],
     ["Item sold", "Date", "Price", "Against our price", "Evidence (link or reference)"].map((x) => t(x, S.head)),
@@ -86,7 +92,7 @@ export function toXlsx(deal: Deal, x: SheetData = {}): Uint8Array {
   ] };
   const facts: Sheet = { name: "Deal facts", cols: [34, 70], rows: [[t(deal.title.slice(0, 200), S.title)], [], [t("Fact", S.head), t("Recorded value", S.head)], ...factsOf(deal).map(([a, b]): Cell[] => [t(a, S.label), t(b)]),
     [], [t("Research only. Not financial advice.", S.note)]] };
-  const sheets = [costs, scen, ...(pred ? [pred] : []), comp, facts], files: Record<string, Uint8Array> = {}, put = (n: string, x: string) => { files[n] = strToU8(x); };
+  const sheets = [costs, scen, ...(quick ? [quick] : []), ...(pred ? [pred] : []), comp, facts], files: Record<string, Uint8Array> = {}, put = (n: string, x: string) => { files[n] = strToU8(x); };
   put("[Content_Types].xml", `${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`);
   put("_rels/.rels", `${X}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`);
   put("docProps/core.xml", `${X}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${esc(deal.title)}</dc:title><dc:creator>${esc(BRAND)}</dc:creator></cp:coreProperties>`);

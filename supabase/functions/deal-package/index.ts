@@ -10,8 +10,9 @@ import { identify, internalHeaders } from "../_shared/guard.ts";
 import { meteredFetch } from "../_shared/metered.ts";
 import { evidenceOf, folderName, groundWritten, groupOf, publicHttps, sourcesOf, WRITER_TOOL, writerPrompt, type Deal, type Source, type Written } from "../_shared/dealPackage/content.ts";
 import { checkFigures, choosePages, FIGURES_TOOL, figuresPrompt, NO_FIGURES, queriesFor, type Figures, type SourcePage } from "../_shared/dealPackage/research.ts";
-import { cleanTerms, forecast, growthRates, priceRange, type Company } from "../_shared/dealPackage/finance.ts";
-import { planDossier, SECTIONS, TITLES, type Audience } from "../_shared/dealPackage/dossier.ts";
+import { cleanTerms, type Company } from "../_shared/dealPackage/finance.ts";
+import { joinEvidence, type PageAnalysis, reviewNotes, workOut } from "../_shared/dealPackage/figures.ts";
+import { faultsOf, planDossier, SECTIONS, TITLES, type Audience } from "../_shared/dealPackage/dossier.ts";
 import { readPhoto, type Photo } from "../_shared/dealPackage/photo.ts";
 import { toPdf } from "../_shared/dealPackage/pdf.ts";
 import { toDocx } from "../_shared/dealPackage/word.ts";
@@ -130,13 +131,17 @@ async function write(deal: Deal, draft: Draft): Promise<Draft> {
 }
 
 const PER_STEP = 8, slug = (v: string) => v.normalize("NFKD").replace(/[^\w .()-]+/g, "").replace(/\s+/g, " ").trim().slice(0, 90) || "file";
+/** A picture the platform drew. It may be shown, but never described as the item. */
+const isDrawn = (deal: Deal, url?: string) => !!url && [deal.product_details?.generated_thumbnail_url, deal.product_details?.ai_thumbnail_url].includes(url);
 async function plan(sb: Db, pkg: any, deal: Deal, draft: Draft) {
-  const [{ data: held }, { data: cfg }] = await Promise.all([
+  const [{ data: held }, { data: cfg }, { data: page }] = await Promise.all([
     sb.from("deal_package_evidence").select("*").eq("package_id", pkg.id).order("created_at"),
     sb.from("platform_config").select("value").eq("key", "deal_company").maybeSingle(),
+    sb.from("deal_strategies").select("analysis").eq("deal_id", deal.id).maybeSingle(),
   ]);
+  const analysis = (page?.analysis ?? null) as PageAnalysis | null, drawn = isDrawn(deal, draft.photos[0]);
   const terms = cleanTerms(pkg.terms), company = ((cfg?.value ?? {}) as Company), evidence = (held ?? []) as any[];
-  return { terms, evidence, docs: planDossier({ ref: pkg.ref, deal, written: draft.written!, figures: draft.figures ?? NO_FIGURES, sources: draft.sources, terms, company, held: evidence.map((h) => ({ no: h.doc_no, name: h.name, created_at: h.created_at })), photos: draft.photos.length }) };
+  return { terms, evidence, analysis, drawn, docs: planDossier({ ref: pkg.ref, deal, written: draft.written!, figures: draft.figures ?? NO_FIGURES, sources: draft.sources, terms, company, held: evidence.map((h) => ({ no: h.doc_no, name: h.name, created_at: h.created_at })), photos: draft.photos.length, drawn, analysis }) };
 }
 const base = (pkg: any) => `${pkg.id}/v${pkg.version + 1}-${String(pkg.build_id).slice(0, 8)}`;
 interface Out { no: number | null; section: string; name: string; kind: string; audience: Audience; state: string; bytes: Uint8Array; position: number }
@@ -156,12 +161,13 @@ async function drop(sb: Db, id: string, keep: (version: number) => boolean) {
 }
 
 async function finish(sb: Db, pkg: any, deal: Deal, draft: Draft) {
-  const { terms, evidence } = await plan(sb, pkg, deal, draft), f = draft.figures ?? NO_FIGURES, price = Number(deal.price) > 0 ? Number(deal.price) : 0, cur = deal.price_currency || "GBP", regulated = groupOf(deal.category) === "security";
-  const fc = regulated || !price ? null : forecast(price, terms, growthRates(f.points, f.changes), priceRange(f.comps, cur)), warnings = [...draft.warnings], extra: Out[] = [];
-  const from = (i: number) => (i === 0 ? "Deal record" : draft.sources[i - 1]?.listing ? "Seller's listing (on file)" : draft.sources[i - 1]?.url ?? "");
-  extra.push({ no: 20, section: SECTIONS[1]!, name: "20 Costs, returns and break-even workbook.xlsx", kind: "xlsx", audience: "client", state: "ready", position: 200, bytes: toXlsx(deal, { terms, forecast: fc, comps: f.comps.map((c) => ({ ...c, from: from(c.source) })) }) });
+  const { terms, evidence, analysis, docs } = await plan(sb, pkg, deal, draft), regulated = groupOf(deal.category) === "security";
+  // The workbook uses the very same figures as the documents.
+  const { figures: f, sources } = joinEvidence(deal, draft.figures ?? NO_FIGURES, draft.sources), worked = workOut(deal, terms, f), warnings = [...draft.warnings, ...reviewNotes(deal, worked, f, analysis), ...faultsOf(docs)], extra: Out[] = [];
+  const from = (i: number) => (i === 0 ? "Deal record" : sources[i - 1]?.listing ? "Seller's listing (on file)" : sources[i - 1]?.url ?? "");
+  extra.push({ no: 20, section: SECTIONS[1]!, name: "20 Costs, returns and break-even workbook.xlsx", kind: "xlsx", audience: "client", state: "ready", position: 200, bytes: toXlsx(deal, { terms: worked.filled, assumed: worked.assumed, forecast: worked.hold, resale: worked.resale, comps: f.comps.map((c) => ({ ...c, from: from(c.source) })) }) });
   const pics = await Promise.all(draft.photos.map((u) => getPhoto([u])));
-  pics.filter((p): p is Photo => !!p).forEach((p, i) => extra.push({ no: 9, section: SECTIONS[1]!, name: `09 Photo ${i + 1}.${p.kind}`, kind: p.kind, audience: "client", state: "ready", position: 90 + i, bytes: p.bytes }));
+  pics.filter((p): p is Photo => !!p).forEach((p, i) => extra.push({ no: 9, section: SECTIONS[1]!, name: `09 ${isDrawn(deal, draft.photos[i]) ? "Illustration" : "Photo"} ${i + 1}.${p.kind}`, kind: p.kind, audience: "client", state: "ready", position: 90 + i, bytes: p.bytes }));
   let size = 0;
   for (const [i, h] of evidence.entries()) {
     if (size + h.bytes > 60e6) { warnings.push(`${h.name} was left out of the zip because the folder would be too large. Download it on its own.`); continue; }

@@ -25,9 +25,10 @@ export function cleanTerms(raw: unknown): Terms {
 export type Basis = "sold" | "hammer" | "dealer" | "asking";
 export interface Comp { item: string; price: number; currency: string; date: string; basis: Basis; source: number; url?: string }
 const WEIGHT: Record<Basis, number> = { sold: 1, hammer: 1, dealer: 0.7, asking: 0.35 };
-export const BASIS_NAME: Record<Basis, string> = { sold: "Sold", hammer: "Hammer price, fees not included", dealer: "Dealer price", asking: "Asking price, not a sale" };
+export const BASIS_NAME: Record<Basis, string> = { sold: "Sold", hammer: "Hammer price, before fees", dealer: "Dealer price", asking: "Asking price, not a sale" };
 export const whenOf = (s: string): number => Date.parse(/^\d{4}$/.test(s) ? `${s}-07-01` : /^\d{4}-\d{2}$/.test(s) ? `${s}-15` : s);
-const tidy = (n: number) => { const a = Math.abs(n), s = a >= 100_000 ? 1000 : a >= 10_000 ? 100 : a >= 1000 ? 10 : 1; return Math.round(n / s) * s; };
+/** Rounded for reading: nothing here is known to the pound. */
+export const tidy = (n: number) => { const a = Math.abs(n), s = a >= 1_000_000 ? 1000 : a >= 10_000 ? 100 : a >= 1000 ? 10 : 1; return Math.round(n / s) * s; };
 
 export interface Range { low: number; mid: number; high: number; confidence: "High" | "Medium" | "Low"; sales: number; recent: number; used: number; currency: string; notes: string[] }
 /** Weighted quartiles: completed sales count most, then dealer prices, then asking prices. A sale's weight halves every two years. */
@@ -97,7 +98,8 @@ export function forecast(price: number, t: Terms, rates: Growth[], range: Range 
   const startBasis = start < price ? "the midpoint of comparable sales, which is below the purchase price" : "the purchase price";
   const cases = ([["Low", low], ["Middle", mid], ["High", high]] as const).map(([name, rate]): Case => ({ name, rate, years: [1, 3, 5].map((year) => {
     const sale = start * Math.pow(1 + rate, year), received = sale * (1 - (c.selling ?? 0) / 100), spent = c.buying + c.yearly * year;
-    return { year, sale: tidy(sale), received: tidy(received), spent: tidy(spent), net: tidy(received - spent), total: spent > 0 ? received / spent - 1 : 0, annual: received > 0 && spent > 0 ? Math.pow(received / spent, 1 / year) - 1 : null };
+    // The profit is taken from the rounded figures, so a reader who checks the row gets the same answer.
+    return { year, sale: tidy(sale), received: tidy(received), spent: tidy(spent), net: tidy(received) - tidy(spent), total: spent > 0 ? received / spent - 1 : 0, annual: received > 0 && spent > 0 ? Math.pow(received / spent, 1 / year) - 1 : null };
   }) }));
   return { cases, start, startBasis, how, own };
 }
