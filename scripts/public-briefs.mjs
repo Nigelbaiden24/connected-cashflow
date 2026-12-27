@@ -101,7 +101,7 @@ more("5194c230 af25cf5b", [F("Asking prices in Spain over the year", "Up 11.2%",
 more("3f377d4c", [change("Up 8.9%", "Spain"), F("Monthly rent in the largest cities", "€28.50 to €30.90 a square metre", EU)], G("€6,100 to €8,000 a square metre", "New homes in Spain's two largest cities", EU));
 more("8075a06c 97c67f1f", [change("Down 0.3%", "Italy")], newHome("About €2,730 a square metre", "Italy"));
 more("97c67f1f", [F("Full renovation, if needed", "€1,000 to €1,800 a square metre", "Idealista, April 2026")]);
-more("5f9ae194", [F("Full renovation", "€1,000 to €1,800 a square metre", "Idealista, April 2026"), F("Structural restoration", "From €1,800 a square metre", "Idealista, April 2026")], G("From €1, plus repairs", "Token price set by the council", "Idealista, 2026"));
+more("5f9ae194", [F("Full renovation", "€1,000 to €1,800 a square metre", "Idealista, April 2026"), F("Structural restoration", "From €1,800 a square metre", "Idealista, April 2026")], G("Under £1, plus repairs", "The council's token price of one euro", "Idealista, 2026"));
 more("2a508d74", [F("Nights let over the year", "35%", "Hosthub, January to September 2026"), F("Average rate over the year", "Up 7.9%", "Hosthub, January to September 2026")], G("About €121 a night", "Average short let in Greece", "Hosthub, January to September 2026"));
 more("8a54c3c4 7785a137 238a5598 640494fa", [change("Up 7.8%", "Greece"), F("Average new home in Greece", "€1,930 a square metre", EU)]);
 more("b20ee828", [change("Up 7.8%", "Greece")]);
@@ -112,14 +112,14 @@ more("0b20439a", [F("Average home in Scotland", "£199,000", HMLR), F("Scottish 
 more("3116bbe3 9c35208e 7ce20d87", [F("Typical US rent", "$1,893 a month", ZIL), F("US home values over the year", "Up 0.3%", ZIL)], usHome);
 more("9c35208e", [F("Typical rent for a US house", "$2,243 a month", "Zillow, October 2026")]);
 more("5d2eaef8", [F("US home values over the year", "Up 0.3%", ZIL)], G("About $1,776 a month", "Average rent asked for a US flat", "Yardi Matrix, November 2026"));
-more("b11ca198", [F("That guide in euros", "About €1,690 a square metre", "Converted at the fixed rate")], G("About KM3,310 a square metre", "Average new flat sold in the country", "National statistics agency, April to June 2026"));
+more("b11ca198", [], G("About KM3,310 a square metre", "Average new flat sold in the country", "National statistics agency, April to June 2026"));
 more("67af64cb", [change("Up 14.4%", "Romania")], newHome("About €1,920 a square metre", "Romania"));
 more("83c272d4", [F("Home prices in Romania over the year", "Up 14.4%", EU), F("Average home in Romania", "€1,917 a square metre", EU)]);
 more("98638192", [F("Home prices in Bulgaria over the year", "Up 15.5%", "National statistics, April to June 2026")]);
 more("7b14bbcd", [], G("About $1,300 a square metre", "New flats in a popular city district, middle asking price", "Local market data, October to December 2025"));
 more("a394fa04 6076b2a1", [F("Asking prices in November", "Up 0.3%", "FipeZAP, November 2026")], G("About R$10,100 a square metre", "Average home for sale in 56 Brazilian cities", "FipeZAP, November 2026"));
 more("8851b207", [], G("$180,000 to $310,000", "Two-bedroom villas held on a lease, asking prices", "One local agent's listings, December 2026"));
-more("f5cd677a", [], G("Rp1 to 2.5 million a square metre", "Beachfront land in a developing area, asking prices", "Local agents' listings, 2026"));
+more("f5cd677a", [], G("Rp1 million to Rp2.5 million a square metre", "Beachfront land in a developing area, asking prices", "Local agents' listings, 2026"));
 more("ce351351", [], G("About $1,100 a hectare", "Asking price of one very large undeveloped riverside farm. Smaller sites cost more", "Knight Frank Zambia, checked December 2026"));
 more("898adf09", [F("Official cost to survey a plot", "TZS 130,000", "Government of Tanzania, September 2026"), F("Before the 2026 cut", "Up to TZS 400,000", "Government of Tanzania, September 2026")]);
 more("d1c15ccb", [F("Property funds accepted for residence", "None since October 2023", "Portuguese housing law 56/2023"), change("Up 2.9%", "Portugal")]);
@@ -149,6 +149,22 @@ more("db22de79", [], G("Over $30 million", "Paid for one 1990s endurance racer, 
 more("08d76bc4", [], G("About $8.1 million", "Paid for a comparable endurance-raced car", "Gooding Christie's, August 2025"));
 more("777bb230", [], G("€290,000 to €1.4 million", "Past sales of 1980s grand prix cars. A famous driver adds much more", "Artcurial auction results"));
 more("bbc8ac47", [F("Record for one unrestored car", "€4.4 million", "Artcurial, January 2026")], G("From about €1.3 million", "Paid for a comparable car", "Bonhams, January 2026"));
+
+// The site shows pounds only (owner's decision, 2026-12-27). Amounts are written above as their source gives them and converted here.
+// Units to a pound: European Central Bank daily rates averaged over November 2026; Bosnia's mark is fixed to the euro; Tanzania's shilling on 27 December 2026.
+const RATES = { "€": 1.1971, "R$": 7.5034, "$": FX, KM: 1.1971 * 1.95583, Rp: 24132.5, "TZS ": 3562.5 };
+const MONEY = /(€|R\$|\$|KM(?=\d)|Rp|TZS )([\d,.]*\d)( million| billion)?/g;
+const inPounds = (t) => {
+  if (!t.match(MONEY)) return t;
+  const u = t.replace(MONEY, (_, c, digits, unit = "") => {
+    let v = (Number(digits.replace(/,/g, "")) / RATES[c]) * (unit === " billion" ? 1e9 : unit ? 1e6 : 1);
+    const word = v >= 1e9 ? " billion" : v >= 1e6 ? " million" : ""; if (word) v /= word === " billion" ? 1e9 : 1e6;
+    return `£${Number(v.toPrecision(v < 100 && !word ? 2 : 3)).toLocaleString("en-GB")}${word}`;
+  });
+  return /^(About|Over)/.test(u) ? u : /^From about/.test(u) ? u : /^(From|Up to) /.test(u) ? u.replace(/^(From|Up to) /, "$1 about ") : `About ${u}`;
+};
+const pound = (x, key) => { const v = inPounds(x[key]); return v === x[key] ? x : { ...x, [key]: v, source: `${x.source}, converted at ${/TZS/.test(x[key]) ? "December" : "November"} 2026 rates` }; };
+for (const k of Object.values(K)) { k.figures = (k.figures ?? []).map((f) => pound(f, "value")); if (k.guide) k.guide = pound(k.guide, "text"); }
 
 const list = JSON.parse(readFileSync(listFile, "utf8")), missing = list.filter((r) => !K[r.id.slice(0, 8)]), extra = Object.keys(K).filter((k) => !list.some((r) => r.id.startsWith(k)));
 if (missing.length || extra.length) throw new Error(`Missing: ${missing.map((r) => r.id.slice(0, 8) + " " + r.title).join("; ")} Extra: ${extra}`);

@@ -3,6 +3,8 @@
 // done here, and a company figure only counts if it is on a page that was opened. Nothing here runs by itself.
 // The same file is in FlowPulse and RecRoute (supabase/functions/_shared/marketsExpert.ts): change both together.
 
+import { tooOld } from "./fresh.ts";
+
 export interface Found { title: string; url: string; description?: string }
 export interface MarketsIO {
   /** Web search. null means the service didn't answer. */
@@ -160,6 +162,7 @@ const marketOf = (symbol: string): Market => { const end = symbol.includes(".") 
 interface Quote extends Series { symbol: string; name: string; currency: string; price: number; exchange: string; date: string }
 async function quote(symbol: string): Promise<Quote | null> {
   const x = (await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=5y&interval=1wk`))?.chart?.result?.[0], m = x?.meta; if (!isNum(m?.regularMarketPrice)) return null;
+  if (isNum(m.regularMarketTime) && tooOld(new Date(m.regularMarketTime * 1000).toISOString())) return null; // an old price is no price
   const adj = x.indicators?.adjclose?.[0]?.adjclose ?? x.indicators?.quote?.[0]?.close ?? [], t: number[] = [], p: number[] = [];
   (x.timestamp ?? []).forEach((s: number, i: number) => { if (isNum(adj[i]) && adj[i] > 0) { t.push(s); p.push(adj[i]); } });
   const pence = m.currency === "GBp" || m.currency === "ZAc" || m.currency === "ILA", cur = m.currency === "GBp" ? "GBP" : m.currency === "ZAc" ? "ZAR" : m.currency === "ILA" ? "ILS" : String(m.currency ?? "");
