@@ -82,6 +82,74 @@ add("333d339c", "A modern performance car from a small special run. Low mileage,
 add("db22de79 08d76bc4 777bb230", "A competition car with a recorded racing past. At this level buyers pay for history, so each race, repair and owner should be supported by documents.", ["Very few exist and they seldom change hands", "Racing history can be checked against records", "Eligible cars are welcomed at historic events"], "The market is small, sales are infrequent and specialist care is expensive.");
 add("bbc8ac47", "A landmark sports car of the 1950s, admired for its engineering as much as its looks. Condition and originality separate the best examples from the rest.", ["Recognised by collectors around the world", "A long public record of sales to compare", "Specialists can confirm originality"], carW);
 
+// Market figures added on 2026-12-27, so every listing carries sourced numbers. Each describes the market, never the item itself.
+const more = (ids, figures, guide = null) => ids.split(" ").forEach((id) => { if (!K[id]) throw new Error(`Unknown ${id}`); K[id] = { ...K[id], figures: [...(K[id].figures ?? []), ...figures.filter((f) => !(K[id].figures ?? []).some((g) => g.label === f.label))], guide: K[id].guide ?? guide }; });
+const F = (label, value, source) => ({ label, value, source }), G = (text, label, source) => ({ text, label, source });
+const KF = "Knight Frank yield guide, December 2026", LAND = "Knight Frank land index, July to September 2026", FARM = "Knight Frank farmland index, July to September 2026", EU = "Deloitte Property Index 2026", ZIL = "Zillow, November 2026";
+const yld = (value, what) => G(value, `Yearly rent as a share of the price, ${what}`, KF), newHome = (value, where) => G(value, `Average new home in ${where}`, EU), change = (value, where) => F(`New home prices in ${where} over the year`, value, EU);
+const ukHome = G("About £273,000", "Average UK home", HMLR), usHome = G("About $361,000", "Typical US home", ZIL), field = G("About £8,440 an acre", "Farmland in England and Wales, without permission to build", FARM), landYear = F("Land for new homes over the year", "Down 3%", LAND);
+more("413c986b", [F("Yearly rent as a share of the price, food shops alone", "5.5%", KF), F("Yearly rent as a share of the price, older or weaker parks", "6.5% to 6.75%", KF)], yld("5.25% to 5.5%", "best UK retail parks"));
+more("069bf1b3", [F("Yearly rent as a share of the price, best central offices", "4%", KF), F("Yearly rent as a share of the price, large regional cities", "7%", KF)]);
+more("aa508a75", [F("Yearly rent as a share of the price, London student homes", "4.75%", KF), F("Rent growth for 2026/27", "1.5%", "Knight Frank student rental index")], yld("5.25%", "best student homes outside London"));
+more("d4074120", [F("Yearly rent as a share of the price, smaller regional centres", "8.5%", KF)], yld("7.25%", "regional shopping centres, using the UK as a comparison"));
+more("63397c95", [F("Yearly rent as a share of the price, older buildings", "6.25% to 6.75%", KF), F("Yearly rent as a share of the price, London estates", "5.25%", KF)], yld("5.5%", "best UK delivery warehouses"));
+more("4c69b9b3 f9ee564e", [F("Yearly rent as a share of the price, best UK warehouses, for comparison", "5.5%", KF)]);
+more("4c69b9b3", [F("Yearly rent as a share of the price, regional budget hotels", "5.5%", KF)]);
+more("4c31bab4", [change("Up 2.9%", "Portugal")], newHome("About €4,950 a square metre", "Portugal"));
+more("d58ddd7a", [change("Up 2.9%", "Portugal")], newHome("About €4,950 a square metre", "Portugal, once built"));
+more("5194c230 af25cf5b", [F("Asking prices in Spain over the year", "Up 11.2%", "Idealista, October 2026")], newHome("About €4,070 a square metre", "Spain. Prime coastal homes cost more"));
+more("3f377d4c", [change("Up 8.9%", "Spain"), F("Monthly rent in the largest cities", "€28.50 to €30.90 a square metre", EU)], G("€6,100 to €8,000 a square metre", "New homes in Spain's two largest cities", EU));
+more("8075a06c 97c67f1f", [change("Down 0.3%", "Italy")], newHome("About €2,730 a square metre", "Italy"));
+more("97c67f1f", [F("Full renovation, if needed", "€1,000 to €1,800 a square metre", "Idealista, April 2026")]);
+more("5f9ae194", [F("Full renovation", "€1,000 to €1,800 a square metre", "Idealista, April 2026"), F("Structural restoration", "From €1,800 a square metre", "Idealista, April 2026")], G("From €1, plus repairs", "Token price set by the council", "Idealista, 2026"));
+more("2a508d74", [F("Nights let over the year", "35%", "Hosthub, January to September 2026"), F("Average rate over the year", "Up 7.9%", "Hosthub, January to September 2026")], G("About €121 a night", "Average short let in Greece", "Hosthub, January to September 2026"));
+more("8a54c3c4 7785a137 238a5598 640494fa", [change("Up 7.8%", "Greece"), F("Average new home in Greece", "€1,930 a square metre", EU)]);
+more("b20ee828", [change("Up 7.8%", "Greece")]);
+more("e2cbc1f6 c13fdb29 3ea38ec0", [landYear, F("Farmland over the year", "Down 3.1%", FARM)], field);
+more("893b36ca", [landYear], G("About £273,000", "Average UK home, once built", HMLR));
+more("7076059e a9e4b98f 558683c0 0d942779", [F("Average UK home", "£273,000", HMLR)]);
+more("0b20439a", [F("Average home in Scotland", "£199,000", HMLR), F("Scottish prices over the year", "Up 3.1%", HMLR)]);
+more("3116bbe3 9c35208e 7ce20d87", [F("Typical US rent", "$1,893 a month", ZIL), F("US home values over the year", "Up 0.3%", ZIL)], usHome);
+more("9c35208e", [F("Typical rent for a US house", "$2,243 a month", "Zillow, October 2026")]);
+more("5d2eaef8", [F("US home values over the year", "Up 0.3%", ZIL)], G("About $1,776 a month", "Average rent asked for a US flat", "Yardi Matrix, November 2026"));
+more("b11ca198", [F("That guide in euros", "About €1,690 a square metre", "Converted at the fixed rate")], G("About KM3,310 a square metre", "Average new flat sold in the country", "National statistics agency, April to June 2026"));
+more("67af64cb", [change("Up 14.4%", "Romania")], newHome("About €1,920 a square metre", "Romania"));
+more("83c272d4", [F("Home prices in Romania over the year", "Up 14.4%", EU), F("Average home in Romania", "€1,917 a square metre", EU)]);
+more("98638192", [F("Home prices in Bulgaria over the year", "Up 15.5%", "National statistics, April to June 2026")]);
+more("7b14bbcd", [], G("About $1,300 a square metre", "New flats in a popular city district, middle asking price", "Local market data, October to December 2025"));
+more("a394fa04 6076b2a1", [F("Asking prices in November", "Up 0.3%", "FipeZAP, November 2026")], G("About R$10,100 a square metre", "Average home for sale in 56 Brazilian cities", "FipeZAP, November 2026"));
+more("8851b207", [], G("$180,000 to $310,000", "Two-bedroom villas held on a lease, asking prices", "One local agent's listings, December 2026"));
+more("f5cd677a", [], G("Rp1 to 2.5 million a square metre", "Beachfront land in a developing area, asking prices", "Local agents' listings, 2026"));
+more("ce351351", [], G("About $1,100 a hectare", "Asking price of one very large undeveloped riverside farm. Smaller sites cost more", "Knight Frank Zambia, checked December 2026"));
+more("898adf09", [F("Official cost to survey a plot", "TZS 130,000", "Government of Tanzania, September 2026"), F("Before the 2026 cut", "Up to TZS 400,000", "Government of Tanzania, September 2026")]);
+more("d1c15ccb", [F("Property funds accepted for residence", "None since October 2023", "Portuguese housing law 56/2023"), change("Up 2.9%", "Portugal")]);
+more("bdc0658c", [change("Up 8.9%", "Spain"), change("Down 0.3%", "Italy"), year("gold")]);
+// Metals and energy
+const fine = (m, size, what) => F(what, `About ${gbp((oz[m][0] / FX) * size)}`, WB);
+more("165146a9 f0d72953 aa07912b 2eecdff8 6a8fdbc9 21d9e3df ea5a40a1 f70e43b1 41705fa2 1ea83fbc f1244d16 ab4d15cc 8d7508b7 855e7f8e", [fine("gold", 1 / 31.1035, "Gold value, one gram")]);
+more("976aaa6f 68347c5b 7c8b4863 c5e4af9f 0a8c7f7d", [fine("silver", 32.1507, "Silver value, one kilogram")]);
+more("8d3c562c", [], G(`About ${gbp(1105 / FX)}`, "Palladium value, one ounce", "International Monetary Fund, October 2026 average, before the dealer's premium"));
+more("96fefa93", [F("Lots sold in that sale", "3,442", "Stack's Bowers, March 2026")], G("About $6,300", "Average lot in one 2026 sale of rare US coins", "Stack's Bowers, March 2026"));
+more("61139784 cc503648", [F("World spending on power grids in 2026", "About $550 billion", "International Energy Agency, 2026"), F("Change from 2025", "Up nearly 20%", "International Energy Agency, 2026")]);
+more("23acd760", [fine("gold", 1, "Gold value, one ounce"), fine("silver", 1, "Silver value, one ounce"), fine("platinum", 1, "Platinum value, one ounce")]);
+more("df89399d", [fine("gold", 100, "Metal behind one full contract")]);
+more("521a283a", [F("Metal behind one contract", `About ${gbp((1105 / FX) * 100)}`, "International Monetary Fund, October 2026 average")]);
+more("d724fa40", [fine("gold", 1, "Gold value, one ounce")]);
+more("728b09ae ea5faf1e", [year("gold"), year("silver")]);
+more("c7f65c06", [year("silver"), fine("silver", 1, "Silver value, one ounce")]);
+more("0a8a1a08", [year("gold"), F("Copper price over the year", "Up 21%", "World Bank, November 2025 to November 2026, in dollars")]);
+// Songs and cars
+more("5b50640e", [], G("13 to 15 times yearly income", "Reported for one large 2026 sale of songs. Small collections usually fetch less", "Music Business Worldwide, 2026"));
+more("b4664c5b", [F("Change in that guide price", "Up 7.4%", "Hagerty, January 2026")], G("About $116,000", "A similar American sports car of the 1960s", "Hagerty price guide, January 2026"));
+more("9ee34554", [], G("About $3.3 million", "Paid for a comparable car. Most muscle cars cost far less", "Mecum, January 2026"));
+more("efc172cc", [F("Auction prices, last three years", "$11,900 to $36,800", "Hagerty")], G("About $19,200", "A similar car in good condition", "Hagerty price guide"));
+more("00a00cb0", [F("Highest price recorded", "£70,875", "The Classic Valuer, 2026")], G("About £10,000", "Middle auction price for similar cars", "The Classic Valuer, 2026"));
+more("333d339c", [], G("$36,000 to $89,000", "Similar modern performance cars at 2026 auctions", "Mecum and online sales, May and June 2026"));
+more("db22de79", [], G("Over $30 million", "Paid for one 1990s endurance racer, a record. Earlier sales were far lower", "RM Sotheby's, August 2026"));
+more("08d76bc4", [], G("About $8.1 million", "Paid for a comparable endurance-raced car", "Gooding Christie's, August 2025"));
+more("777bb230", [], G("€290,000 to €1.4 million", "Past sales of 1980s grand prix cars. A famous driver adds much more", "Artcurial auction results"));
+more("bbc8ac47", [F("Record for one unrestored car", "€4.4 million", "Artcurial, January 2026")], G("From about €1.3 million", "Paid for a comparable car", "Bonhams, January 2026"));
+
 const list = JSON.parse(readFileSync(listFile, "utf8")), missing = list.filter((r) => !K[r.id.slice(0, 8)]), extra = Object.keys(K).filter((k) => !list.some((r) => r.id.startsWith(k)));
 if (missing.length || extra.length) throw new Error(`Missing: ${missing.map((r) => r.id.slice(0, 8) + " " + r.title).join("; ")} Extra: ${extra}`);
 const SUMMARY = { d1c15ccb: ["Commercial property renewal fund", "A fund renewing offices and hotels. It no longer supports an application to live in the country."], "8a54c3c4": [null, "City and island homes that can support an application to live in Europe. Short stays aren't allowed under this route."], "238a5598": [null, "A flat outside the main cities, where the qualifying price for residence is lower. Suited to longer lets."] };
@@ -94,4 +162,4 @@ FROM (VALUES
 ${out.map((r) => `  (${q(r.id)}, ${q(r.title)}, ${q(r.short_description)}, ${q(r.brief)}, ${j(r.points)}, ${q(r.weigh)}, ${j(r.figures)}, ${j(r.guide)})`).join(",\n")}
 ) AS v(id, headline, summary, brief, points, weigh, figures, guide)
 WHERE t.opportunity_id = v.id::uuid AND t.brief IS NULL;\n`);
-console.log(out.length, "written;", out.filter((r) => r.guide).length, "with a price guide;", out.filter((r) => !r.points.length).length, "without points");
+console.log(out.length, "written;", out.filter((r) => r.guide).length, "with a price guide;", out.filter((r) => !r.points.length).length, "without points;", out.filter((r) => !r.guide && !r.figures.length).map((r) => r.id.slice(0, 8)).join(" ") || "all", "have numbers");
