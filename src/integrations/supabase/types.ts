@@ -7040,6 +7040,7 @@ export type Database = {
       }
       opportunity_teasers: {
         Row: {
+          analysis: Json | null
           area: string
           headline: string
           opportunity_id: string
@@ -7049,6 +7050,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          analysis?: Json | null
           area?: string
           headline: string
           opportunity_id: string
@@ -7057,6 +7059,7 @@ export type Database = {
           written_by?: string | null
         }
         Update: {
+          analysis?: Json | null
           area?: string
           headline?: string
           opportunity_id?: string
@@ -11266,6 +11269,7 @@ export type Database = {
           value_score: number
         }[]
       }
+      public_opportunity_analysis: { Args: { _id: string }; Returns: Json }
       rate_portfolio_review: {
         Args: { _feedback?: string; _id: string; _rating: number }
         Returns: boolean
