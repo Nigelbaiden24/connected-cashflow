@@ -2661,6 +2661,83 @@ export type Database = {
           },
         ]
       }
+      cio_outcomes: {
+        Row: {
+          bought_gbp: number
+          category: string
+          created_at: string
+          created_by: string | null
+          deal_id: string
+          id: string
+          note: string | null
+          ruling: string
+          sold_gbp: number
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          bought_gbp: number
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          deal_id: string
+          id?: string
+          note?: string | null
+          ruling: string
+          sold_gbp: number
+          title: string
+        }
+        Update: {
+          bought_gbp?: number
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          deal_id?: string
+          id?: string
+          note?: string | null
+          ruling?: string
+          sold_gbp?: number
+          title?: string
+        }
+        Relationships: []
+      }
+      cio_reviews: {
+        Row: {
+          category: string
+          confidence: string
+          created_at: string
+          created_by: string | null
+          deal_id: string
+          id: string
+          review: NonNullable<Json>
+          ruling: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string
+          confidence: string
+          created_at?: string
+          created_by?: string | null
+          deal_id: string
+          id?: string
+          review: NonNullable<Json>
+          ruling: string
+          title: string
+        }
+        Update: {
+          category?: string
+          confidence?: string
+          created_at?: string
+          created_by?: string | null
+          deal_id?: string
+          id?: string
+          review?: NonNullable<Json>
+          ruling?: string
+          title?: string
+        }
+        Relationships: []
+      }
       client_compliance_documents: {
         Row: {
           client_id: string | null
