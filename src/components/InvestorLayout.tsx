@@ -29,7 +29,7 @@ const mobileNavItems = [
   { label: "Dashboard", path: "/investor/dashboard", icon: LayoutDashboard },
   { label: "Research", path: "/investor/research", icon: FileText },
   { label: "Markets", path: "/investor/commentary", icon: TrendingUp },
-  { label: "Watchlists", path: "/investor/watchlists", icon: Eye },
+  { label: "Alerts", path: "/investor/crypto-alerts", icon: Eye },
   { label: "AI Analyst", path: "/investor/ai-analyst", icon: Brain },
 ];
 

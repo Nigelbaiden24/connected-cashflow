@@ -29,6 +29,7 @@ import { PurchasableReportUpload } from "@/components/admin/PurchasableReportUpl
 import { SellerSubmissions } from "@/components/admin/SellerSubmissions";
 import { SiteChats } from "@/components/admin/SiteChats";
 import { PremiumReportsAdmin } from "@/components/admin/PremiumReportsAdmin";
+import { CryptoAlertsAdmin } from "@/alerts/CryptoAlertsAdmin";
 import { ReportLibraryAdmin } from "@/components/admin/ReportLibraryAdmin";
 import { PlatformEnquiries } from "@/components/admin/PlatformEnquiries";
 import { InsightsAccessRequests } from "@/components/admin/InsightsAccessRequests";
@@ -790,6 +791,7 @@ export default function AdminDashboard() {
           {activeTab === 'seller-submissions' && <SellerSubmissions />}
           {activeTab === 'site-chats' && <SiteChats />}
           {activeTab === 'report-library' && <ReportLibraryAdmin />}
+          {activeTab === 'crypto-alerts' && <CryptoAlertsAdmin />}
           {activeTab === 'premium-reports' && <PremiumReportsAdmin />}
 
           {activeTab === 'insights-requests' && <InsightsAccessRequests />}

@@ -73,6 +73,7 @@ const navGroups: NavGroup[] = [
   {
     label: "Market Intelligence",
     items: [
+      { title: "Crypto Alerts", url: "/investor/crypto-alerts", icon: Bell, gradient: "from-amber-500 to-orange-600" },
       { title: "Stock Research Reports", url: "/investor/stock-research", icon: LineChart, gradient: "from-blue-500 to-cyan-600" },
       { title: "Crypto Research Reports", url: "/investor/crypto-research", icon: Database, gradient: "from-orange-500 to-yellow-600" },
       { title: "Analyst Portfolio Review", url: "/investor/portfolio-review", icon: Briefcase, gradient: "from-violet-500 to-fuchsia-600" },

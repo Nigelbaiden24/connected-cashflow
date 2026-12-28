@@ -15,11 +15,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { format, formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 import flowpulseLogo from "@/assets/flowpulse-logo.png";
-import { ConvictionRing, ReportCover, scoreTone } from "@/components/research/ReportCover";
+import { historicalNotice, isHistorical, plainScoreLabel } from "@/lib/reportWording";
+import { EvidenceRing, ReportCover, scoreTone } from "@/components/research/ReportCover";
 import { ReportPaywallDialog } from "@/components/research/ResearchPaywall";
 import { useNavigate } from "react-router-dom";
 import {
-  type ConvictionBand, type PromotedReport, convictionBand, isNew, loadBookmarks, loadReadIds, markRead,
+  type EvidenceBand, type PromotedReport, evidenceBand, isNew, loadBookmarks, loadReadIds, markRead,
   prefetchReport, reportDate, saveBookmarks, useFullReport, usePrefetchOtherDesk, useResearchList,
 } from "@/lib/researchFeed";
 
@@ -30,8 +31,8 @@ interface Props {
 type Period = "all" | "7" | "30" | "90";
 const PAGE_SIZE = 24;
 
-const BAND_LABEL: Record<ConvictionBand | "all", string> = {
-  all: "All", high: "High ≥4", medium: "Moderate 3–4", low: "Low <3", unrated: "Unrated",
+const BAND_LABEL: Record<EvidenceBand | "all", string> = {
+  all: "All", high: "Well evidenced", medium: "Some evidence", low: "Thin evidence", unrated: "Unrated",
 };
 
 function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: Array<{ value: T; label: string }> }) {
@@ -55,7 +56,7 @@ export function CryptonaryReportsFeed({ assetType }: Props) {
   const [activeId, setActiveId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("report"));
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"recent" | "score" | "az">("recent");
-  const [band, setBand] = useState<ConvictionBand | "all">("all");
+  const [band, setBand] = useState<EvidenceBand | "all">("all");
   const [period, setPeriod] = useState<Period>("all");
   const [savedOnly, setSavedOnly] = useState(false);
   const [tagFilter, setTagFilter] = useState<string>("all");
@@ -147,7 +148,7 @@ export function CryptonaryReportsFeed({ assetType }: Props) {
     const q = query.trim().toLowerCase();
     const list = items.filter((r) => {
       if (tagFilter !== "all" && !(r.ai_tags ?? []).includes(tagFilter)) return false;
-      if (band !== "all" && convictionBand(r.ai_score) !== band) return false;
+      if (band !== "all" && evidenceBand(r.ai_score) !== band) return false;
       if (since && reportDate(r).getTime() < since) return false;
       if (savedOnly && !bookmarks.includes(r.id)) return false;
       if (!q) return true;
@@ -188,10 +189,10 @@ export function CryptonaryReportsFeed({ assetType }: Props) {
     return Array.from(m.entries()).map(([k, v]) => ({ key: k, label: k, items: v }));
   }, [visible, sort]);
 
-  const topConviction = useMemo(() => [...items].filter((r) => typeof r.ai_score === "number").sort((a, b) => (b.ai_score ?? 0) - (a.ai_score ?? 0)).slice(0, 5), [items]);
+  const topEvidence = useMemo(() => [...items].filter((r) => typeof r.ai_score === "number").sort((a, b) => (b.ai_score ?? 0) - (a.ai_score ?? 0)).slice(0, 5), [items]);
   const scored = items.filter((r) => typeof r.ai_score === "number");
   const avg = scored.length ? scored.reduce((s, r) => s + (r.ai_score ?? 0), 0) / scored.length : null;
-  const highCount = items.filter((r) => convictionBand(r.ai_score) === "high").length;
+  const highCount = items.filter((r) => evidenceBand(r.ai_score) === "high").length;
   const unread = items.filter((r) => !readIds.includes(r.id)).length;
   const latest = items.length ? items.reduce((a, b) => (reportDate(a) > reportDate(b) ? a : b)) : null;
 
@@ -248,10 +249,11 @@ export function CryptonaryReportsFeed({ assetType }: Props) {
           </div>
           ${r.ticker ? `<div class="ticker">${esc(r.ticker)}</div>` : ""}
           <h1>${esc(r.title)}</h1>
+          ${isHistorical(reportDate(r)) ? `<p class="lede"><strong>${historicalNotice(dateStr)}</strong></p>` : ""}
           ${r.excerpt ? `<p class="lede">${esc(r.excerpt)}</p>` : ""}
           ${r.hero_image_url ? `<img src="${esc(r.hero_image_url)}" style="width:100%;height:240px;object-fit:cover;border-radius:6px;margin-top:18px" />` : ""}
           <div class="kv">
-            <div>Conviction <span>${typeof r.ai_score === "number" ? r.ai_score.toFixed(1) : "—"} / 5</span></div>
+            <div>Evidence score <span>${typeof r.ai_score === "number" ? r.ai_score.toFixed(1) : "—"} / 5</span></div>
             <div>Pages <span>${pages.length}</span></div>
             <div>Reading <span>${r.reading_time_minutes ?? 6} min</span></div>
             <div>Date <span>${dateStr}</span></div>
@@ -269,7 +271,7 @@ export function CryptonaryReportsFeed({ assetType }: Props) {
             </div>
             <div class="page-title">Section ${i + 1}</div>
             <h2 class="section">${p.title.replace(/</g, "&lt;")}</h2>
-            <div class="article">${DOMPurify.sanitize(p.html)}</div>
+            <div class="article">${plainScoreLabel(DOMPurify.sanitize(p.html))}</div>
             <div class="footer"><span>${BRAND_FULL} · For information only, not personal investment advice</span><span>Page ${i + 1} of ${pages.length}</span></div>
           </div>
         `).join("")}
@@ -345,13 +347,13 @@ export function CryptonaryReportsFeed({ assetType }: Props) {
               {assetType === "crypto" ? "Digital Asset Intelligence" : "Equity Research Terminal"}
             </h1>
             <p className="text-sm leading-relaxed text-slate-300/90 md:text-base">
-              Every {label.toLowerCase()} dossier published by the FlowPulse analyst desk, with conviction scoring, multi-page deep dives and PDF export.
+              Every {label.toLowerCase()} dossier published by the FlowPulse analyst desk, with an evidence score, the full pages and PDF export.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <Kpi label="In archive" value={items.length} />
-            <Kpi label="High conviction" value={highCount} accent="text-emerald-300" />
-            <Kpi label="Avg conviction" value={avg !== null ? avg.toFixed(1) : "–"} suffix={avg !== null ? "/5" : ""} />
+            <Kpi label="Well evidenced" value={highCount} accent="text-emerald-300" />
+            <Kpi label="Avg evidence" value={avg !== null ? avg.toFixed(1) : "–"} suffix={avg !== null ? "/5" : ""} />
             <Kpi label="Unread" value={unread} accent="text-sky-300" sub={latest ? `latest ${formatDistanceToNow(reportDate(latest))} ago` : undefined} />
           </div>
         </div>
@@ -403,7 +405,7 @@ export function CryptonaryReportsFeed({ assetType }: Props) {
               <SelectTrigger className="h-11 w-[170px] rounded-xl"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="recent">Most recent</SelectItem>
-                <SelectItem value="score">Highest conviction</SelectItem>
+                <SelectItem value="score">Highest evidence score</SelectItem>
                 <SelectItem value="az">Title A–Z</SelectItem>
               </SelectContent>
             </Select>
@@ -447,7 +449,7 @@ export function CryptonaryReportsFeed({ assetType }: Props) {
           <Sparkles className="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
           <p className="text-lg font-semibold">{items.length ? "No reports match these filters" : "No research reports yet"}</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            {items.length ? "Try widening the period or conviction filter." : `${label} reports appear here as soon as the analyst desk publishes them.`}
+            {items.length ? "Try widening the period or evidence filter." : `${label} reports appear here as soon as the analyst desk publishes them.`}
           </p>
           {items.length > 0 && <Button variant="outline" className="mt-4" onClick={clearFilters}>Clear filters</Button>}
           {error && !items.length && <Button variant="outline" className="mt-4" onClick={() => refetch()}><RefreshCw className="mr-2 h-4 w-4" /> Retry</Button>}
@@ -493,13 +495,13 @@ export function CryptonaryReportsFeed({ assetType }: Props) {
             <div className="rounded-2xl border bg-card p-5">
               <div className="mb-4 flex items-center gap-2">
                 <Flame className="h-4 w-4 text-orange-500" />
-                <h3 className="text-xs font-bold uppercase tracking-wider">Top conviction</h3>
+                <h3 className="text-xs font-bold uppercase tracking-wider">Best evidenced</h3>
               </div>
               <ol className="space-y-3.5">
-                {topConviction.map((r) => (
+                {topEvidence.map((r) => (
                   <li key={r.id}>
                     <button onClick={() => openReport(r)} onMouseEnter={() => hover(r)} className="group flex w-full items-center gap-3 text-left">
-                      <div className="rounded-full bg-[#070b16] p-0.5"><ConvictionRing score={r.ai_score} size={38} stroke={3.5} /></div>
+                      <div className="rounded-full bg-[#070b16] p-0.5"><EvidenceRing score={r.ai_score} size={38} stroke={3.5} /></div>
                       <div className="min-w-0 flex-1">
                         <div className="line-clamp-2 text-sm font-semibold leading-snug transition group-hover:text-primary">{r.title}</div>
                         {r.ticker && <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{r.ticker}</div>}
@@ -507,7 +509,7 @@ export function CryptonaryReportsFeed({ assetType }: Props) {
                     </button>
                   </li>
                 ))}
-                {topConviction.length === 0 && <p className="text-xs italic text-muted-foreground">No scored reports yet.</p>}
+                {topEvidence.length === 0 && <p className="text-xs italic text-muted-foreground">No scored reports yet.</p>}
               </ol>
             </div>
 
@@ -531,11 +533,12 @@ export function CryptonaryReportsFeed({ assetType }: Props) {
             </div>
 
             <div className="rounded-2xl border bg-gradient-to-br from-primary/10 to-transparent p-5 text-xs text-muted-foreground">
-              <div className="mb-2 flex items-center gap-2 text-foreground"><Layers className="h-4 w-4 text-primary" /><span className="font-bold uppercase tracking-wider">Conviction scale</span></div>
+              <div className="mb-2 flex items-center gap-2 text-foreground"><Layers className="h-4 w-4 text-primary" /><span className="font-bold uppercase tracking-wider">Evidence score</span></div>
               <div className="space-y-1.5">
-                <p><span className="font-semibold text-emerald-600">4.0–5.0</span> High conviction</p>
-                <p><span className="font-semibold text-amber-600">3.0–3.9</span> Moderate</p>
-                <p><span className="font-semibold text-rose-600">below 3.0</span> Low / cautious</p>
+                <p><span className="font-semibold text-emerald-600">4.0–5.0</span> Well evidenced</p>
+                <p><span className="font-semibold text-amber-600">3.0–3.9</span> Some evidence</p>
+                <p><span className="font-semibold text-rose-600">below 3.0</span> Thin evidence</p>
+                <p className="pt-1">The report writer's own rating of its evidence. It is not a view on whether to buy or sell.</p>
               </div>
             </div>
           </aside>
@@ -583,6 +586,7 @@ function Pills({ r, read }: { r: PromotedReport; read: boolean }) {
   return (
     <>
       {r.locked && <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-950"><Lock className="h-3 w-3" /> Subscribers</span>}
+      {isHistorical(reportDate(r)) && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-900">Historical</span>}
       {isNew(r) && <span className="rounded-full bg-sky-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">New</span>}
       {read && <span className="inline-flex items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-medium text-white/80 backdrop-blur"><CheckCircle2 className="h-3 w-3" /> Read</span>}
     </>
@@ -659,6 +663,7 @@ function ListRow({ report: r, onClick, onHover, onBookmark, bookmarked, read }: 
           <div className="mb-0.5 flex items-center gap-2">
             {r.ticker && <span className="font-mono text-[11px] font-semibold text-muted-foreground">{r.ticker}</span>}
             {r.locked && <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-950"><Lock className="h-3 w-3" /> Subscribers</span>}
+            {isHistorical(reportDate(r)) && <span className="rounded-full bg-muted px-1.5 text-[9px] font-bold uppercase text-muted-foreground">Historical</span>}
       {isNew(r) && <span className="rounded-full bg-sky-500 px-1.5 text-[9px] font-bold uppercase text-white">New</span>}
             {read && <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground" aria-label="Read" />}
           </div>
@@ -800,7 +805,7 @@ function ReportReader({
             </div>
             {typeof report.ai_score === "number" && (
               <div>
-                <div className="text-[10px] uppercase tracking-widest text-slate-400">Conviction</div>
+                <div className="text-[10px] uppercase tracking-widest text-slate-400">Evidence score</div>
                 <div className="inline-flex items-center gap-1 mt-0.5 text-amber-300 font-bold">
                   <Star className="h-4 w-4 fill-amber-300" />{report.ai_score.toFixed(1)}<span className="text-slate-400 font-medium">/5</span>
                 </div>
@@ -867,6 +872,10 @@ function ReportReader({
             </div>
           )}
 
+          {isHistorical(reportDate(report)) && (
+            <p role="note" className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950">{historicalNotice(dateStr)}</p>
+          )}
+
           <div ref={articleRef}>
             <div className="flex items-baseline justify-between mb-4">
               <div>
@@ -880,7 +889,7 @@ function ReportReader({
 
             {safe && !loadingBody ? (
               <div className="cryptonary-article prose prose-lg prose-slate dark:prose-invert max-w-none"
-                dangerouslySetInnerHTML={{ __html: safe }} />
+                dangerouslySetInnerHTML={{ __html: plainScoreLabel(safe) }} />
             ) : (
               <div className="flex items-center justify-center py-20 text-muted-foreground">
                 <Loader2 className="h-6 w-6 animate-spin mr-2" /> Loading report…

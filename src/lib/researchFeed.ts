@@ -158,8 +158,8 @@ export const reportDate = (r: Pick<PromotedReport, "report_date" | "promoted_at"
 
 export const isNew = (r: PromotedReport) => Date.now() - reportDate(r).getTime() < 3 * 86_400_000;
 
-export type ConvictionBand = "high" | "medium" | "low" | "unrated";
-export function convictionBand(score: number | null): ConvictionBand {
+export type EvidenceBand = "high" | "medium" | "low" | "unrated";
+export function evidenceBand(score: number | null): EvidenceBand {
   if (typeof score !== "number") return "unrated";
   if (score >= 4) return "high";
   if (score >= 3) return "medium";

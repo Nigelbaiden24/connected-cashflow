@@ -14,6 +14,7 @@ export const adminNav: AdminNavGroup[] = [
   { label: "Research", icon: LineChart, items: [
     { id: "stock-report-scraper", label: "Stock reports", icon: LineChart },
     { id: "crypto-report-scraper", label: "Crypto reports", icon: Bitcoin },
+    { id: "crypto-alerts", label: "Crypto alerts", icon: Bell },
     { id: "report-library", label: "Reports on show", icon: Library },
     { id: "premium-reports", label: "Premium reports", icon: Gem },
     { id: "market-pulse", label: "Market Pulse", icon: Activity },

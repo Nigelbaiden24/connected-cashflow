@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { parseRules, RULES_KEY, selectLibrary, themeOf, type LibraryReport, type LibraryRules } from "../../../supabase/functions/_shared/reportLibrary";
 
 const NUMBERS: [keyof LibraryRules & ("stock" | "crypto" | "min_score" | "max_age_days" | "new_per_month"), string, number, number, number][] = [
-  ["stock", "Stock reports on show", 1, 60, 1], ["crypto", "Crypto reports on show", 1, 60, 1], ["min_score", "Lowest conviction score", 0, 5, 0.1],
+  ["stock", "Stock reports on show", 1, 60, 1], ["crypto", "Crypto reports on show", 1, 60, 1], ["min_score", "Lowest evidence score", 0, 5, 0.1],
   ["max_age_days", "Oldest report, in days", 30, 3650, 1], ["new_per_month", "New reports a month, for each of stocks and crypto", 0, 60, 1],
 ];
 

@@ -41,12 +41,15 @@ serve(async (req) => {
       const session = await stripe.checkout.sessions.retrieve(sessionId);
       logStep("Session retrieved", { status: session.payment_status });
 
-      if (session.payment_status === "paid") {
+      // The payment must be for this report: one paid session can't unlock a different one.
+      const { data: bought } = await supabaseClient.from("report_purchases").select("id").eq("stripe_checkout_session_id", sessionId).eq("report_id", reportId).maybeSingle();
+
+      if (session.payment_status === "paid" && bought) {
         // Update purchase record
         const { error: updateError } = await supabaseClient
           .from("report_purchases")
           .update({ status: "completed", stripe_payment_intent_id: session.payment_intent as string })
-          .eq("stripe_checkout_session_id", sessionId);
+          .eq("id", bought.id);
 
         if (updateError) {
           logStep("Error updating purchase", { error: updateError });

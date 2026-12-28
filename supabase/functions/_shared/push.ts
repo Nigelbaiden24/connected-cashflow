@@ -3,7 +3,7 @@
 // OneSignal.login in the app). Preferences in notification_preferences decide
 // who receives which topic; every send is recorded in push_notification_logs.
 
-export type PushTopic = "research" | "deals" | "portfolio" | "market" | "account" | "test" | "admin";
+export type PushTopic = "research" | "deals" | "portfolio" | "market" | "account" | "test" | "admin" | "crypto";
 
 export interface PushMessage {
   title: string;
@@ -101,8 +101,8 @@ export async function sendPush(sb: any, msg: PushMessage, target: PushTarget = {
       ...(msg.imageUrl ? { big_picture: msg.imageUrl, ios_attachments: { image: msg.imageUrl }, chrome_web_image: msg.imageUrl } : {}),
       ios_badgeType: "Increase",
       ios_badgeCount: 1,
-      ttl: msg.topic === "market" ? 6 * 3600 : 3 * 86400,
-      priority: msg.topic === "portfolio" || msg.topic === "test" ? 10 : 5,
+      ttl: msg.topic === "crypto" ? 1800 : msg.topic === "market" ? 6 * 3600 : 3 * 86400,
+      priority: msg.topic === "portfolio" || msg.topic === "crypto" || msg.topic === "test" ? 10 : 5,
     };
     try {
       const r = await fetch("https://api.onesignal.com/notifications", {

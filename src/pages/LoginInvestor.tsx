@@ -188,10 +188,10 @@ const LoginInvestor = ({ onLogin }: LoginInvestorProps) => {
             <BrandName product="Investor" className="text-2xl font-bold" />
           </div>
           <h1 className="text-2xl lg:text-4xl font-bold mb-2 lg:mb-4">
-            Your Global Investment Portal
+            Crypto research for members
           </h1>
           <p className="hidden sm:block text-xl text-purple-100 mb-8">
-            Access exclusive research, market intelligence, and investment opportunities worldwide
+            Written reports, market data and factual price alerts
           </p>
         </div>
 
@@ -201,8 +201,8 @@ const LoginInvestor = ({ onLogin }: LoginInvestorProps) => {
               <Globe className="h-6 w-6" />
             </div>
             <div>
-              <h3 className="font-semibold text-lg mb-1">International Markets</h3>
-              <p className="text-purple-100">Global stocks, property, and private equity opportunities</p>
+              <h3 className="font-semibold text-lg mb-1">Market data</h3>
+              <p className="text-purple-100">Prices and trading volume, with the source and time shown</p>
             </div>
           </div>
           <div className="flex items-start gap-4">
@@ -210,8 +210,8 @@ const LoginInvestor = ({ onLogin }: LoginInvestorProps) => {
               <Lock className="h-6 w-6" />
             </div>
             <div>
-              <h3 className="font-semibold text-lg mb-1">Bank-Level Security</h3>
-              <p className="text-purple-100">Mandatory MFA with enterprise-grade TOTP authentication</p>
+              <h3 className="font-semibold text-lg mb-1">Two-step sign-in</h3>
+              <p className="text-purple-100">A code from your authenticator app each time you sign in</p>
             </div>
           </div>
           <div className="flex items-start gap-4">
@@ -219,8 +219,8 @@ const LoginInvestor = ({ onLogin }: LoginInvestorProps) => {
               <Building className="h-6 w-6" />
             </div>
             <div>
-              <h3 className="font-semibold text-lg mb-1">Alternative Investments</h3>
-              <p className="text-purple-100">Private equity and businesses for sale</p>
+              <h3 className="font-semibold text-lg mb-1">Dated reports</h3>
+              <p className="text-purple-100">What was known on the day, with the sources behind it</p>
             </div>
           </div>
         </div>
@@ -238,7 +238,7 @@ const LoginInvestor = ({ onLogin }: LoginInvestorProps) => {
             <TabsContent value="signin" className="space-y-6 mt-6">
               <div className="text-center">
                 <h2 className="text-3xl font-bold tracking-tight">Welcome Back</h2>
-                <p className="text-muted-foreground mt-2">Sign in to access your investment portal</p>
+                <p className="text-muted-foreground mt-2">Sign in to your account</p>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-6">
@@ -288,7 +288,7 @@ const LoginInvestor = ({ onLogin }: LoginInvestorProps) => {
                 </Button>
 
                 <p className="text-xs text-center text-muted-foreground">
-                  Protected by mandatory multi-factor authentication (MFA)
+                  You'll need your authenticator app to sign in
                 </p>
               </form>
             </TabsContent>

@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import flowpulseLogo from "@/assets/flowpulse-logo.png";
-import { ConvictionRing, coverPalette, scoreTone } from "@/components/research/ReportCover";
+import { EvidenceRing, coverPalette, scoreTone } from "@/components/research/ReportCover";
 
 export interface FrontPageReport {
   id: string;
@@ -64,7 +64,7 @@ export function ReportFrontPage({ report, size = "card", className = "", blurFro
             <h3 className={`mt-2 font-semibold leading-snug text-white ${hero ? "text-2xl" : "line-clamp-2 text-[15px]"}`}>{report.title}</h3>
           </div>
           <div className="shrink-0 text-center">
-            <ConvictionRing score={report.ai_score} size={hero ? 74 : 50} stroke={hero ? 6 : 4.5} />
+            <EvidenceRing score={report.ai_score} size={hero ? 74 : 50} stroke={hero ? 6 : 4.5} />
             <div className={`mt-1 font-semibold ${tone.text} ${hero ? "text-[11px]" : "text-[9px]"}`}>{tone.label}</div>
           </div>
         </div>

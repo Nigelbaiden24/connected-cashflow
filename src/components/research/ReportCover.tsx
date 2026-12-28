@@ -21,19 +21,19 @@ export function coverPalette(key: string): [string, string] {
 
 export function scoreTone(score: number | null) {
   if (typeof score !== "number") return { ring: "#64748b", text: "text-slate-300", label: "Unrated" };
-  if (score >= 4) return { ring: "#34d399", text: "text-emerald-300", label: "High conviction" };
-  if (score >= 3) return { ring: "#fbbf24", text: "text-amber-300", label: "Moderate" };
-  return { ring: "#fb7185", text: "text-rose-300", label: "Low conviction" };
+  if (score >= 4) return { ring: "#34d399", text: "text-emerald-300", label: "Well evidenced" };
+  if (score >= 3) return { ring: "#fbbf24", text: "text-amber-300", label: "Some evidence" };
+  return { ring: "#fb7185", text: "text-rose-300", label: "Thin evidence" };
 }
 
-/** Conviction gauge (0–5) drawn from the report's real score. */
-export function ConvictionRing({ score, size = 56, stroke = 5, className = "" }: { score: number | null; size?: number; stroke?: number; className?: string }) {
+/** Evidence gauge (0–5): how well the report writer rated its own evidence. It says nothing about whether to buy. */
+export function EvidenceRing({ score, size = 56, stroke = 5, className = "" }: { score: number | null; size?: number; stroke?: number; className?: string }) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const v = typeof score === "number" ? Math.max(0, Math.min(5, score)) / 5 : 0;
   const tone = scoreTone(score);
   return (
-    <div className={`relative shrink-0 ${className}`} style={{ width: size, height: size }} title={typeof score === "number" ? `${score.toFixed(1)} / 5 conviction` : "Not scored"}>
+    <div className={`relative shrink-0 ${className}`} style={{ width: size, height: size }} title={typeof score === "number" ? `${score.toFixed(1)} / 5 evidence score, the report writer's own rating` : "Not scored"}>
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth={stroke} />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={tone.ring} strokeWidth={stroke} strokeLinecap="round"
@@ -73,7 +73,7 @@ export const ReportCover = memo(function ReportCover({ report, className = "", s
       </svg>
       <div className="absolute inset-0 flex items-end justify-between p-4">
         <span className="font-black tracking-tight text-white/90 [text-shadow:0_2px_30px_rgba(0,0,0,0.4)]" style={{ fontSize, lineHeight: 1 }}>{mark}</span>
-        {showRing && size !== "sm" && <ConvictionRing score={report.ai_score} size={size === "lg" ? 76 : 52} stroke={size === "lg" ? 6 : 5} />}
+        {showRing && size !== "sm" && <EvidenceRing score={report.ai_score} size={size === "lg" ? 76 : 52} stroke={size === "lg" ? 6 : 5} />}
       </div>
     </div>
   );

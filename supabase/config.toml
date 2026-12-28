@@ -246,3 +246,6 @@ verify_jwt = false
 
 [functions.cio-review]
 verify_jwt = false
+
+[functions.crypto-alerts]
+verify_jwt = false

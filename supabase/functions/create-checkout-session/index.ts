@@ -108,6 +108,7 @@ serve(async (req) => {
       success_url: `${home}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${home}/pricing`,
       metadata: {
+        ...(who?.user?.id ? { user_id: who.user.id } : {}),
         plan_name: planName,
         platform,
         billing: billingAnnual ? 'annual' : 'monthly',

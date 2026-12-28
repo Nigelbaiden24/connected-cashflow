@@ -13,9 +13,11 @@ serve(async (req) => {
   }
 
   try {
-    const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
-    if (!stripeKey) {
-      throw new Error('Stripe secret key not configured');
+    const stripeKey = Deno.env.get('STRIPE_SECRET_KEY'), webhookSecret = Deno.env.get('STRIPE_WEBHOOK_SECRET');
+    // Without the signing secret nothing can be trusted, so nothing is accepted. Stripe keeps trying until it is set.
+    if (!stripeKey || !webhookSecret) {
+      console.error('STRIPE_SECRET_KEY or STRIPE_WEBHOOK_SECRET is not set');
+      return new Response(JSON.stringify({ error: 'Payments are not set up' }), { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     const stripe = new Stripe(stripeKey, {
@@ -29,15 +31,8 @@ serve(async (req) => {
 
     const body = await req.text();
     
-    // Note: In production, you should verify the webhook signature
-    // For now, we'll parse the event directly
-    let event;
-    try {
-      event = JSON.parse(body);
-    } catch (err) {
-      console.error('Error parsing webhook body:', err);
-      throw new Error('Invalid webhook payload');
-    }
+    // Proves the message came from Stripe and is recent. A forged or altered one stops here.
+    const event = await stripe.webhooks.constructEventAsync(body, signature, webhookSecret, undefined, Stripe.createSubtleCryptoProvider());
 
     console.log('Webhook event received:', event.type);
 
@@ -50,38 +45,29 @@ serve(async (req) => {
     // Handle different event types
     switch (event.type) {
       case 'checkout.session.completed': {
-        const session = event.data.object;
+        const session = event.data.object as any;
         console.log('Checkout session completed:', session.id);
 
         // One-off payments (premium reports) are recorded by the premium-reports function.
         if (session.mode !== 'subscription' || !session.subscription) break;
+        if (session.payment_status === 'unpaid') break;
 
         // Get subscription details
         const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
         
-        // Get customer email to find user
-        const customer = await stripe.customers.retrieve(session.customer as string);
-        const customerEmail = (customer as any).email;
-
-        if (!customerEmail) {
-          console.error('No customer email found');
-          break;
+        // The account that started the payment is recorded on it. Older payments carry only an email address.
+        let userId = session.metadata?.user_id as string | undefined;
+        if (!userId) {
+          const customer = await stripe.customers.retrieve(session.customer as string);
+          const customerEmail = (customer as any).email?.toLowerCase();
+          for (let page = 1; customerEmail && !userId && page <= 50; page++) {
+            const { data: users, error: userError } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 });
+            if (userError) throw userError;
+            userId = users.users.find((u) => u.email?.toLowerCase() === customerEmail)?.id;
+            if (users.users.length < 1000) break;
+          }
         }
-
-        // Find user by email
-        const { data: users, error: userError } = await supabaseAdmin.auth.admin.listUsers();
-        
-        if (userError) {
-          console.error('Error fetching users:', userError);
-          break;
-        }
-
-        const user = users.users.find((u) => u.email === customerEmail);
-        
-        if (!user) {
-          console.error('User not found for email:', customerEmail);
-          break;
-        }
+        if (!userId) throw new Error(`No account found for payment ${session.id}`);
 
         // Extract plan details from metadata
         const planName = session.metadata?.plan_name || 'Unknown';
@@ -91,7 +77,7 @@ serve(async (req) => {
         const { error: subError } = await supabaseAdmin
           .from('subscriptions')
           .upsert({
-            user_id: user.id,
+            user_id: userId,
             stripe_customer_id: session.customer,
             stripe_subscription_id: session.subscription,
             stripe_price_id: subscription.items.data[0].price.id,
@@ -108,6 +94,7 @@ serve(async (req) => {
 
         if (subError) {
           console.error('Error upserting subscription:', subError);
+          throw subError; // Stripe sends it again
         } else {
           console.log('Subscription created/updated successfully');
         }
@@ -115,7 +102,8 @@ serve(async (req) => {
       }
 
       case 'customer.subscription.updated': {
-        const subscription = event.data.object;
+        // Read it fresh: messages can arrive out of order.
+        const subscription = await stripe.subscriptions.retrieve((event.data.object as any).id);
         console.log('Subscription updated:', subscription.id);
 
         // Update subscription in database
@@ -132,6 +120,7 @@ serve(async (req) => {
 
         if (updateError) {
           console.error('Error updating subscription:', updateError);
+          throw updateError; // Stripe sends it again
         } else {
           console.log('Subscription updated successfully');
         }
@@ -139,7 +128,7 @@ serve(async (req) => {
       }
 
       case 'customer.subscription.deleted': {
-        const subscription = event.data.object;
+        const subscription = event.data.object as any;
         console.log('Subscription deleted:', subscription.id);
 
         // Update subscription status to canceled
@@ -153,6 +142,7 @@ serve(async (req) => {
 
         if (deleteError) {
           console.error('Error updating canceled subscription:', deleteError);
+          throw deleteError; // Stripe sends it again
         } else {
           console.log('Subscription canceled successfully');
         }
@@ -173,7 +163,7 @@ serve(async (req) => {
   } catch (error) {
     console.error('Webhook error:', error);
     return new Response(
-      JSON.stringify({ error: (error instanceof Error ? error.message : String(error)) }),
+      JSON.stringify({ error: 'The message was not accepted' }),
       { 
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         status: 400,

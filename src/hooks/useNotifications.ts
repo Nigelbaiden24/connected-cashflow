@@ -1,6 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
+// The layout uses these hooks more than once on a page. Live updates refuse a second listener on a channel already in use, which
+// crashed every members' page, so each use gets a channel of its own.
+let used = 0;
+const ownChannel = (name: string) => `${name}-${++used}`;
+
 interface Notification {
   id: string;
   title: string;
@@ -112,7 +117,7 @@ export function useBusinessNotifications(): UseNotificationsResult {
       if (!user) return null;
 
       const channel = supabase
-        .channel('business-notifications')
+        .channel(ownChannel('business-notifications'))
         .on('postgres_changes', {
           event: 'INSERT',
           schema: 'public',
@@ -262,7 +267,7 @@ export function useInvestorAlerts(): UseInvestorAlertsResult {
 
     // Subscribe to realtime updates for new alerts
     const channel = supabase
-      .channel('investor-alerts')
+      .channel(ownChannel('investor-alerts'))
       .on('postgres_changes', {
         event: 'INSERT',
         schema: 'public',

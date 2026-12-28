@@ -51,6 +51,9 @@ const SignalsAlerts = lazy(() => import("./pages/investor/SignalsAlerts"));
 const Newsletters = lazy(() => import("./pages/investor/Newsletters"));
 const BenchmarkingTrends = lazy(() => import("./pages/investor/BenchmarkingTrends"));
 const PortfolioReview = lazy(() => import("./pages/investor/PortfolioReview"));
+const CryptoAlerts = lazy(() => import("./alerts/CryptoAlerts"));
+const CryptoCoin = lazy(() => import("./alerts/CryptoCoin"));
+const CryptoAlertSettings = lazy(() => import("./alerts/CryptoAlertSettings"));
 const NotificationSettingsPage = lazy(() => import("./pages/investor/NotificationSettingsPage"));
 const ScreenersDiscovery = lazy(() => import("./pages/investor/ScreenersDiscovery"));
 const AIAnalyst = lazy(() => import("./pages/investor/AIAnalyst"));
@@ -400,6 +403,9 @@ const App = () => {
                 <Route path="/investor/newsletters" element={<Suspense fallback={<PageLoader />}><Newsletters /></Suspense>} />
                 <Route path="/investor/trends" element={<Suspense fallback={<PageLoader />}><BenchmarkingTrends /></Suspense>} />
                 <Route path="/investor/portfolio-review" element={<Suspense fallback={<PageLoader />}><PortfolioReview /></Suspense>} />
+                <Route path="/investor/crypto-alerts" element={<Suspense fallback={<PageLoader />}><CryptoAlerts /></Suspense>} />
+                <Route path="/investor/crypto-alerts/settings" element={<Suspense fallback={<PageLoader />}><CryptoAlertSettings /></Suspense>} />
+                <Route path="/investor/crypto-alerts/:asset" element={<Suspense fallback={<PageLoader />}><CryptoCoin /></Suspense>} />
                 <Route path="/investor/notifications" element={<Suspense fallback={<PageLoader />}><NotificationSettingsPage /></Suspense>} />
                 <Route path="/investor/screeners" element={<Suspense fallback={<PageLoader />}><ScreenersDiscovery /></Suspense>} />
                 <Route path="/investor/ai-analyst" element={<Suspense fallback={<PageLoader />}><AIAnalyst /></Suspense>} />
