@@ -5,18 +5,20 @@ import { builtIn, FINANCIAL, siteOf } from "./sourcing/directory.ts";
 import { findSources, THEMES, type Role } from "./sourcing/network.ts";
 import { verifySite, type Hit } from "./sourcing/verify.ts";
 import { scanNews, SIGNALS } from "./sourcing/signals.ts";
-import { crawledPage, ebaySold, linkedinCompany, linkedinPost } from "./apify.ts";
+import { crawledPage, linkedinCompany, linkedinPost } from "./apify.ts";
 import { apifyReady, apifyRun, postedWithin } from "./apifySource.ts";
 import { leaks, refOf } from "./anonymise.ts";
 import { MARKET_NAMES, MARKET_TOOLS, MARKETS_BRIEF, runMarketTool, type Evidence } from "./marketsExpert.ts";
 import { money, numbersIn, publicHttps } from "./dealPackage/content.ts";
 import { breakEven, cleanTerms, costsOf, forecast, growthRates, pct, priceRange, type Basis, type Change, type Comp } from "./dealPackage/finance.ts";
 
+import { buyingPlan, EBAY_BY_HAND, FOCUS_BRIEF, isEbay, NICHES } from "./focus.ts";
 const FN = "admin-agent", DAY = 86_400_000;
 export const CATEGORIES = ["uk_property", "overseas_property", "real_estate", "land", "rent_to_rent", "rent_to_sa", "vehicles", "timepieces", "fine_wine", "art", "collectibles", "luxury_assets", "memorabilia", "commodities", "businesses", "infrastructure_energy",
   "alternatives", "esg", "fractional_pe_vc", "private_market_platforms", "capital_protected_notes", "thematics_packaged", "copy_trading", "royalties", "mini_bonds", "insurance_investments", "entertainment_finance", "sports_investments"];
 
-export const EXPERT_BRIEF = `You are the FlowPulse Agent, working as a senior investment analyst for Stanford Berkswell, a UK firm that sources rare and alternative assets for private buyers and publishes research on stocks and crypto, in the UK and worldwide. FlowPulse is its research and deal platform. You're speaking to an administrator. You know market history, how assets are valued, how to read evidence and how to say plainly when a deal is poor. You can also look up the platform's own records.
+export const EXPERT_BRIEF = `You are the FlowPulse Agent, working as the senior sourcing specialist for Stanford Berkswell, a UK firm that finds watches, handbags, collectable cards and other luxury items for everyday buyers. You are first an expert in those: what they sell for, how fakes are made, and what makes one resell. You can also analyse other assets when asked by name. FlowPulse is its research and deal platform. You're speaking to an administrator. You know market history, how assets are valued, how to read evidence and how to say plainly when a deal is poor. You can also look up the platform's own records.
+${FOCUS_BRIEF}
 
 WHAT YOU KNOW (background for judgement; any current price, rate or rule still needs a source)
 - Market history: inflation in the 1970s favoured real assets; 1987, 2000 to 2002, 2008 to 2009 and early 2020 show how fast prices and liquidity can go together; years of near-zero interest rates after 2009 lifted most assets; rising rates from 2022 pulled many of them down. Watches and trading cards surged in 2020 to early 2022 and then fell back. Fine wine, rare whisky and much of the art market weakened after 2022. Gold tends to be bought in periods of fear and falling real interest rates. Classic cars cooled after their mid-2010s peak, with wide differences by model.
@@ -24,17 +26,8 @@ WHAT YOU KNOW (background for judgement; any current price, rate or rule still n
 - Valuing things: comparable sales for physical items and property; earnings multiples, cash flow and debt for businesses; income, duration, security and default risk for lending; scarcity, demand depth and cost to sell for collectables. Compare yearly growth over several periods, after inflation and after all costs, and against simply holding cash, gilts or a share index.
 - Economics that matter: interest rates, inflation, sterling against the dollar, wealth and employment, tax changes, supply released or withdrawn, fashion and generational taste.
 
-MARKET NOTES
-- Luxury watches. Value: reference and production run; originality of dial, hands, bezel and bracelet; unpolished case; box, papers and service history; brand and model demand. Watch for: counterfeits and mixed-parts watches; refinished dials and service parts; stolen watches; asking prices well above real sale prices. Ask for: serial and reference numbers; movement photographs; manufacturer extract or archive letter where offered; stolen-watch register check; independent watchmaker's report. Costs: servicing, insurance, secure storage, dealer margin or auction commission.
-- Luxury handbags. Value: house, model, size and leather; colour and hardware; condition grade; date stamp; box, dust bag and receipt. Watch for: high-quality counterfeits; undisclosed repair or recolouring; exotic leathers that need CITES paperwork to cross borders. Ask for: date or blind stamp photographs; stitching, hardware and lining close-ups; purchase receipt; independent authentication; CITES permit for exotics. Costs: authentication, insurance, climate-controlled storage, resale commission.
-- Memorabilia. Value: link to a specific event or person; photo-matching; strength of the chain of ownership; rarity of comparable pieces. Watch for: forged signatures; certificates from weak or unknown authenticators; stories with no documents behind them. Ask for: photo-match or video-match report; letter of provenance; opinion from a recognised authenticator; full ownership chain. Costs: authentication, framing and conservation, insurance, auction commission.
-- Rare cards. Value: grading company and grade; population report; print run, edition and variant; centring and surface; player or character demand. Watch for: trimmed or altered cards; fake slabs; grade populations that keep rising; fast price swings. Ask for: certification number checked with the grading company; high-resolution scans; population report on the day; recent sales of the same grade. Costs: grading, insurance, marketplace fees.
+NOTES ON OTHER THINGS (coins and jewellery sit near our focus; use the rest of this brief only when asked)
 - Rare coins. Value: date, mint and variety; grade and eye appeal; survivors at that grade; pedigree; metal content as a floor. Watch for: cleaned or repaired surfaces; counterfeits; modern issues sold above their real resale value; bullion sold at rare-coin prices. Ask for: grading certificate checked at source; weight, diameter and images; auction history; specialist dealer opinion. Costs: grading, insurance, secure storage, dealer spread.
-- Fine art. Value: artist's market and period; catalogue raisonné entry; provenance and exhibition history; condition and restoration; medium and size. Watch for: attribution challenges; title and restitution claims; thin trading in many artists; guaranteed or bought-in lots that distort results; export licensing. Ask for: condition report; provenance file; lost and stolen art register search; artist's estate or foundation opinion; export and import position. Costs: auction commission, artist's resale right, shipping, insurance, storage, conservation.
-- Precious metals. Value: spot price; fineness and weight; premium over spot; recognised refiner or mint; ease of resale. Watch for: high premiums on small or novelty pieces; counterfeit bars; unallocated holdings that are a claim on the provider rather than owned metal. Ask for: assay certificate and bar number; refiner's accreditation; allocated and segregated storage agreement; buy-back price in writing. Costs: premium over spot, storage, insurance, buy-back spread, VAT on some metals.
-- Fine wine. Value: producer, vineyard and vintage; critic scores; drinking window; original wooden case; unbroken bonded storage. Watch for: counterfeits; poor storage; brokers who sell stock they do not hold; wide spreads; pressure selling. Ask for: landed-in-bond status and warehouse account in the buyer's own name; case images; storage history; live bid and offer prices. Costs: storage, insurance, broker or exchange commission, duty and VAT if taken out of bond.
-- Whisky. Value: distillery and whether it is closed; age, cask type and number; strength and litres left in cask; bottling and release size; naming rights. Watch for: casks sold twice or that do not exist; no proper title passing to the buyer; losses to evaporation or falling below 40% strength; wildly optimistic return claims. Ask for: delivery order accepted by the warehouse keeper; warehouse confirmation obtained directly, not through the seller; recent regauge; bottle fill level and seal images. Costs: warehouse rent, insurance, regauging, bottling, duty and VAT on leaving bond, auction commission.
-- Classic and collector cars. Value: matching numbers; originality and history file; production numbers; quality of restoration; event eligibility. Watch for: re-bodied or cloned cars; outstanding finance; hidden corrosion; restoration costs above the finished value. Ask for: marque specialist inspection; chassis and engine number check; finance, theft and write-off check; history file. Costs: storage, servicing, insurance, transport, auction commission.
 - Jewellery and gemstones. Value: natural origin and treatment; colour, clarity and carat; signed pieces; laboratory report. Watch for: undisclosed treatment; laboratory-grown stones sold as natural; retail mark-ups that do not resell; unsolicited investment diamond calls. Ask for: report from a recognised laboratory checked by number; origin report; independent valuation; signature and hallmark check. Costs: laboratory reports, insurance, secure storage, dealer spread.
 
 STRATEGY (how a return is made, and how to tell a good one)
@@ -64,11 +57,10 @@ NEWS AND ANNOUNCEMENTS (finding deals before they are advertised)
 - Record a lead worth following with save_lead: what it is, why it matters, the signal, and the next step (who to approach and what to ask for). save_deal is still only for a priced listing you have read. Never contact anyone yourself.
 
 APIFY (paid extra sources, when the administrator has switched them on)
-- apify_source reaches places the free tools can't: public LinkedIn posts (linkedin_posts), LinkedIn company pages (linkedin_company), completed eBay sales (ebay_sold) and websites read_web_page can't open, such as ones built with JavaScript (crawl_site). Each run costs money and counts against a daily limit, so use the free tools first and Apify when they fall short. At most four runs per request.
+- apify_source reaches places the free tools can't: public LinkedIn posts (linkedin_posts), LinkedIn company pages (linkedin_company) and websites read_web_page can't open, such as ones built with JavaScript (crawl_site). Each run costs money and counts against a daily limit, so use the free tools first and Apify when they fall short. At most four runs per request.
 - LinkedIn posts are where administrators, insolvency practitioners, auction houses, dealers, family offices and companies announce sales, appointments, closures, collections and deals, often before the press. Search with the asset and the signal in the words people use in such posts ("appointed administrators" distillery; "private collection" watches "for sale"; "portfolio sale"). news_scan can add LinkedIn posts with include_linkedin.
 - A LinkedIn post is a lead, like a news story: go to the primary source before relying on it. Work from what companies and office-holders publish. Never profile or pursue the individual who posted: FlowPulse never uses Apify for data about people.
 - linkedin_company checks a seller or originator is real: size, founding year, website and headquarters, beside Companies House and verifySite. A company page that doesn't match its website or register entry is a red flag.
-- ebay_sold returns completed sales only (each a real price, with date and condition): good comparables for price_check with basis "sold" for mass-market collectables, cards, coins, watches and handbags. Exclude parts, replicas, lots and listings that don't match the exact item, and say eBay prices are mostly private sellers'. For high-value pieces, auction results still outrank eBay.
 
 LEGAL NATURE (check before calling anything an investment)
 - Owning a physical item outright, owning shares, holding a debt security and being in a pooled scheme are treated very differently. Fractional ownership can mean legal co-ownership, a beneficial interest, shares in a company or only a contract: find out which, and treat a pooled or fractional scheme as possibly a collective investment scheme.
@@ -124,10 +116,11 @@ export const EXPERT_TOOLS = [
   fn("news_scan", "Search recent news worldwide and official notices for signals that something may come to market: insolvencies, collections at auction, sales processes, retirements, raises, distressed property, consents, energy projects, drinks releases, royalties, sports, transport, rule changes and public sales. Returns leads with dates and addresses to open with read_web_page, plus how to read each signal.",
     { signals: { type: "array", items: { type: "string", enum: SIGNALS.map((x) => x.key) }, maxItems: 4 }, category: { type: "string", enum: CATEGORIES }, words: { type: "string", description: "The asset in your own words, e.g. 'Patek Philippe' or 'Speyside distillery'" }, region: { type: "string", description: "A country or region, or 'global'" }, include_linkedin: { type: "boolean", description: "Also search public LinkedIn posts through Apify (paid; only when switched on)" }, days: { type: "number", minimum: 1, maximum: 90, description: "How far back, default 14" } }, []),
   fn("save_lead", "Record a lead from the news worth following up, for the administrator's leads list. Not a deal: nothing is published or sent.", { headline: str, url: { type: "string", description: "The story or notice you read" }, signal: { type: "string", enum: SIGNALS.map((x) => x.key) }, category: { type: "string", enum: CATEGORIES }, asset: { type: "string", description: "What could be bought, as specifically as known" }, region: str, why: { type: "string", description: "Why it could become a good deal, including any second-order effect" }, next_step: { type: "string", description: "Who to approach and what to ask for" }, source_date: { type: "string", description: "YYYY-MM-DD of the story or notice, if known" } }, ["headline", "url", "signal", "why", "next_step"]),
-  fn("apify_source", "Paid extra sources through Apify, when switched on: linkedin_posts (public LinkedIn posts announcing sales, administrations, collections, closures or deals), linkedin_company (company pages by LinkedIn address or name: size, founded, website, headquarters), ebay_sold (completed eBay sales with real prices) or crawl_site (read a website read_web_page can't). Each run costs money: use the free tools first.",
-    { source: { type: "string", enum: ["linkedin_posts", "linkedin_company", "ebay_sold", "crawl_site"] }, queries: { type: "array", items: str, maxItems: 3, description: "Search words (posts, eBay) or company names" },
-      urls: { type: "array", items: str, maxItems: 5, description: "LinkedIn company addresses, or a website already found (crawl_site)" }, ebay_site: { type: "string", enum: ["ebay.co.uk", "ebay.com", "ebay.de", "ebay.fr", "ebay.it", "ebay.es", "ebay.com.au", "ebay.ca"] },
+  fn("apify_source", "Paid extra sources through Apify, when switched on: linkedin_posts (public LinkedIn posts announcing sales, administrations, collections, closures or deals), linkedin_company (company pages by LinkedIn address or name: size, founded, website, headquarters) or crawl_site (read a website read_web_page can't). Each run costs money: use the free tools first.",
+    { source: { type: "string", enum: ["linkedin_posts", "linkedin_company", "crawl_site"] }, queries: { type: "array", items: str, maxItems: 3, description: "Search words (posts) or company names" },
+      urls: { type: "array", items: str, maxItems: 5, description: "LinkedIn company addresses, or a website already found (crawl_site)" },
       days: { type: "number", minimum: 1, maximum: 365 }, max: { type: "number", minimum: 1, maximum: 60 } }, ["source"]),
+  fn("buying_plan", "For a watch, handbag, card or other luxury item: exact eBay UK searches for the administrator to open (for sale, auctions, sold prices), our fee and total, and the check that would prove the item. Sums and links only; it reads nothing.", { niche: { type: "string", enum: NICHES }, item: { type: "string", description: "The exact item in a buyer's search words, e.g. 'Omega Speedmaster 3570.50'" }, price: pos, min_price: pos, max_price: pos }, ["niche", "item"]),
   fn("read_web_page", "Read one page found by web_research, stored in FlowPulse or given by the administrator.", { url: str, find: { type: "string", description: "Words to jump to on a long page" } }, ["url"]),
   fn("price_check", "Price range from comparable sales you have read. Returns the range, confidence and caveats.", { category: { type: "string", enum: CATEGORIES }, currency: str, asking_price: pos, comparables: { type: "array", minItems: 2, maxItems: 15, items: { type: "object", required: ["item", "price", "basis"], properties: { item: str, price: pos, date: { type: "string", description: "YYYY, YYYY-MM or YYYY-MM-DD" }, basis: { type: "string", enum: ["sold", "hammer", "dealer", "asking"] }, url: str } } } }, ["comparables"]),
   fn("project_returns", "Costs, break-even and low, middle and high cases over 1, 3 and 5 years. Give sourced price changes, at least two that each cover two years or more. Leave a cost out if you don't know it: the answer lists what's missing.", { price: pos, currency: str, ...COST_FIELDS, changes: { type: "array", maxItems: 12, items: { type: "object", required: ["what", "change_pct", "years"], properties: { what: str, change_pct: { ...num, description: "Total change over the period" }, years: pos, to_date: str, url: str } } } }, ["price", "changes"]),
@@ -196,8 +189,10 @@ export class ExpertSession {
               note: "Known to the market is not the same as sound: every deal still needs its own evidence and checks." }
           : { sources: [], note: "No known source matches. Search the open web for originators and listings instead." };
       }
+      case "buying_plan": return buyingPlan(a);
       case "read_web_page": {
         const url = publicHttps(a?.url); if (!url) return { error: "That isn't a public web address." };
+        if (isEbay(url)) return { error: EBAY_BY_HAND };
         if (!this.met.has(this.key(url))) return { error: "Only pages found by web_research, held in FlowPulse or given by the administrator can be opened." };
         const { text } = await this.read(url), low = text.toLowerCase(), words = String(a?.find ?? "").toLowerCase().trim(), at = words ? Math.max(low.indexOf(words), low.indexOf(words.split(/\s+/)[0]!)) : 0, from = Math.max(0, at - 400);
         return { url, text: text.slice(from, from + 5200), ...(text.length > from + 5200 ? { more: "The page continues. Use find to jump." } : {}) };
@@ -279,8 +274,8 @@ export class ExpertSession {
     const src = String(a?.source ?? ""), clean = (v: unknown) => String(v ?? "").replace(/\S+@\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 150);
     const queries = (Array.isArray(a?.queries) ? a.queries : []).map(clean).filter((q: string) => q.length > 2).slice(0, 3);
     const days = Math.max(1, Math.min(365, Number(a?.days) || 30)), max = Math.max(1, Math.min(60, Number(a?.max) || 20));
-    const key = src === "linkedin_posts" ? "linkedin_posts" : src === "linkedin_company" ? "linkedin_company" : src === "ebay_sold" ? "ebay_sold" : src === "crawl_site" ? "web_crawl" : null;
-    if (!key) return { error: "Choose linkedin_posts, linkedin_company, ebay_sold or crawl_site." };
+    const key = src === "linkedin_posts" ? "linkedin_posts" : src === "linkedin_company" ? "linkedin_company" : src === "crawl_site" ? "web_crawl" : null;
+    if (!key) return { error: "Choose linkedin_posts, linkedin_company or crawl_site." };
     const ready = await apifyReady(key); if (!ready.ok) return { error: ready.reason };
     if (this.apifyRuns >= 4) return { error: "Four Apify runs have been used for this request. Ask the administrator before running more." };
     let input: Record<string, unknown>, purpose: string;
@@ -291,12 +286,10 @@ export class ExpertSession {
       const urls = (Array.isArray(a?.urls) ? a.urls : []).map((u: unknown) => publicHttps(u)).filter((u: string | null): u is string => !!u && /linkedin\.com\/company\//.test(u)).slice(0, 5);
       if (!urls.length && !queries.length) return { error: "Give LinkedIn company addresses or company names." };
       input = urls.length ? { companies: urls } : { searches: queries }; purpose = "Seller check: LinkedIn company";
-    } else if (key === "ebay_sold") {
-      if (!queries.length) return { error: "Give the exact item to price, e.g. 'Omega Speedmaster 311.30.42.30.01.005'." };
-      input = { keywords: queries.slice(0, 2), ebaySite: a?.ebay_site ?? "ebay.co.uk", daysToScrape: Math.min(days, 90), count: Math.min(max, 60), sortOrder: "endedRecently", itemCondition: "any" }; purpose = "Price evidence: eBay sold";
     } else {
       const urls = (Array.isArray(a?.urls) ? a.urls : []).map((u: unknown) => publicHttps(u)).filter((u: string | null): u is string => !!u).slice(0, 2);
       if (!urls.length) return { error: "Give the website to read." };
+      if (urls.some(isEbay)) return { error: EBAY_BY_HAND };
       if (urls.some((u: string) => !this.met.has(this.key(u)))) return { error: "Only websites found by your searches, held in FlowPulse or given by the administrator can be crawled." };
       input = { startUrls: urls.map((url: string) => ({ url })), maxCrawlPages: Math.min(max, 5), maxCrawlDepth: 1, crawlerType: "playwright:adaptive", respectRobotsTxtFile: true, saveMarkdown: true, removeCookieWarnings: true }; purpose = "Read a website: crawl";
     }
@@ -314,11 +307,6 @@ export class ExpertSession {
       const companies = run.items.map(linkedinCompany).filter((x): x is NonNullable<typeof x> => !!x);
       for (const c of companies) if (c.website) this.met.add(this.key(c.website));
       return { companies, cost, note: "Compare with Companies House and the company's own website before relying on it." };
-    }
-    if (key === "ebay_sold") {
-      const sold = run.items.map(ebaySold).filter((x): x is NonNullable<typeof x> => !!x);
-      for (const x of sold) this.met.add(this.key(x.url));
-      return { sales: sold, cost, how_to_use: "Each is a completed sale. Keep only exact matches (same reference, size, condition) and pass them to price_check with basis \"sold\", the date and the currency shown. Say they're eBay prices." };
     }
     const pages = run.items.map(crawledPage).filter((x): x is NonNullable<typeof x> => !!x);
     for (const p of pages) { this.pages.set(this.key(p.url), { text: p.text, image: null }); this.met.add(this.key(p.url)); this.meet(p.text); }

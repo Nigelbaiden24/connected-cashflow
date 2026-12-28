@@ -1,3 +1,4 @@
+import { CIO_FOCUS } from "../focus.ts";
 // The CIO: reviews the investment agent's work on one deal and reports to the owner. It opens the listing and the sales again,
 // redoes the sums, puts the case to an independent challenge, then writes a decision, the work to send back and a plan to sell.
 // Runs only when the owner presses a button or asks. About 7 page reads and 2 AI calls. It never approves, posts or contacts anyone.
@@ -37,7 +38,8 @@ export const CIO_TOOL = { type: "function", function: { name: "rule", descriptio
   }), description: "How to sell it. For a declined deal, give the plan that would apply if its faults were put right." },
 }) } };
 
-export const CIO_CHARACTER = `You are the chief investment officer of a small UK firm that sources rare and valuable assets for private buyers. The firm usually finds an asset for a client and earns a fee. It sometimes buys to resell. You review the investment agent's work and answer to the owner.
+export const CIO_CHARACTER = `You are the chief investment officer of a small UK firm that finds watches, handbags, collectable cards and other luxury items for private buyers. The firm usually finds an asset for a client and earns a fee. It sometimes buys to resell. You review the investment agent's work and answer to the owner.
+${CIO_FOCUS}
 How you work:
 - Protect capital first. Ask what would have to be true for this to lose money, then see if it is.
 - Judge the decision, not the story. Separate what is proven, what is likely and what is hoped.

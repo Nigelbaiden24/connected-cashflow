@@ -3,6 +3,7 @@
 // Firecrawl scrape/search answers are cached in provider_cache, and a daily
 // budget (platform_config key "ai_budget") stops runaway spend.
 // Every DB step is best-effort: if the tables are missing the call still runs.
+import { EBAY_BY_HAND, isEbay } from "./focus.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 
 export type Provider = "ai" | "firecrawl" | "other";
@@ -165,6 +166,9 @@ export async function meteredFetch(fn: string, url: string, init: RequestInit = 
   let streaming = false;
   try {
     const parsed = body ? JSON.parse(body) : null;
+    // Every page read passes through here, whichever feature asked for it.
+    if (provider === "firecrawl" && [parsed?.url, ...(Array.isArray(parsed?.urls) ? parsed.urls : [])].some((u) => typeof u === "string" && isEbay(u)))
+      return new Response(JSON.stringify({ error: EBAY_BY_HAND }), { status: 403, headers: { "Content-Type": "application/json" } });
     model = parsed?.model ?? null;
     streaming = parsed?.stream === true;
   } catch { /* not JSON */ }

@@ -38,6 +38,13 @@ export const DIRECTORY: Record<string, SiteList> = {
   sports_investments: { major: ["tattersalls.com", "goffs.com", "businessesforsale.com"], specialist: ["ownaracehorse.co.uk", "myracehorse.com", "tifosy.com", "crowdcube.com"] },
 };
 
+// Since 2026-12-28 the scan of these two categories keeps to handbags, signed jewellery and cards (focus.ts). The car, yacht,
+// coin and memorabilia sites stay known, under the older admin categories.
+const FOCUS_SITES: Record<string, { sites: SiteList; rest: string }> = {
+  luxury_assets: { rest: "vehicles", sites: { major: ["vestiairecollective.com", "bonhams.com", "sothebys.com", "christies.com"], specialist: ["fellows.co.uk", "fashionphile.com"] } },
+  collectibles: { rest: "memorabilia", sites: { major: ["ha.com", "goldin.co"], specialist: ["ewbankauctions.co.uk", "fanaticscollect.com", "vectis.co.uk"] } },
+};
+
 // Energy infrastructure had no platforms of its own until the network gave it some.
 DIRECTORY.infrastructure_energy ??= { major: [], specialist: [] };
 for (const [category, list] of Object.entries(DIRECTORY)) {
@@ -45,9 +52,11 @@ for (const [category, list] of Object.entries(DIRECTORY)) {
   list.specialist = [...list.specialist, ...scrapeTargets(category).filter((s) => !have.has(s))];
 }
 
+for (const [category, { sites, rest }] of Object.entries(FOCUS_SITES)) { DIRECTORY[rest] = DIRECTORY[category]!; DIRECTORY[category] = sites; }
+
 /** Older admin categories that draw on the same markets. Anything not here (stocks, funds, FX…) keeps its own research route. */
 export const ALIAS: Record<string, string> = {
-  uk_property: "real_estate", property_opportunities: "real_estate", vehicles: "luxury_assets", memorabilia: "collectibles", music_royalties: "royalties",
+  uk_property: "real_estate", property_opportunities: "real_estate", music_royalties: "royalties",
   crowdfunding: "fractional_pe_vc", private_equity: "fractional_pe_vc", venture_capital: "fractional_pe_vc", startup_funding: "fractional_pe_vc", sme_acquisitions: "businesses", private_business: "businesses",
 };
 
@@ -59,7 +68,7 @@ export const SITE_TERM: Record<string, string> = {
   real_estate: "property for sale guide price", overseas_property: "property for sale price", land: "land for sale guide price", rent_to_rent: "HMO property to rent landlord", rent_to_sa: "serviced accommodation holiday let business for sale",
   commodities: "buy price per oz", alternatives: "open investment minimum", esg: "open offer invest interest rate", fractional_pe_vc: "live raise invest", private_market_platforms: "shares available price",
   capital_protected_notes: "plan open for investment", thematics_packaged: "thematic ETF", copy_trading: "trader profile minimum copy", royalties: "royalty listing price annual earnings", businesses: "business for sale asking price turnover",
-  mini_bonds: "bond open offer interest rate minimum", timepieces: "watch for sale price", fine_wine: "price per case lot", art: "lot estimate", collectibles: "lot estimate", luxury_assets: "for sale price", entertainment_finance: "film EIS open investment",
+  mini_bonds: "bond open offer interest rate minimum", timepieces: "watch for sale price", fine_wine: "price per case lot", art: "lot estimate", collectibles: "graded trading card PSA price", luxury_assets: "handbag price", vehicles: "for sale price", memorabilia: "lot estimate", entertainment_finance: "film EIS open investment",
   insurance_investments: "annuity rates", sports_investments: "racehorse shares price available",
 };
 

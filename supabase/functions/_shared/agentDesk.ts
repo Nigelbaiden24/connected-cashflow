@@ -18,7 +18,7 @@ import { analyseSavedDeal } from "./strategy/analyse.ts";
 import { cioLabel } from "./cio/desk.ts";
 
 /** The categories the scraper can search. */
-export const SCAN_CATEGORIES = ["real_estate", "land", "rent_to_rent", "rent_to_sa", "commodities", "alternatives", "esg", "fractional_pe_vc", "private_market_platforms", "capital_protected_notes", "thematics_packaged", "copy_trading", "royalties", "businesses", "mini_bonds", "timepieces", "fine_wine", "art", "collectibles", "luxury_assets", "entertainment_finance", "insurance_investments", "sports_investments"];
+export const SCAN_CATEGORIES = ["real_estate", "overseas_property", "land", "rent_to_rent", "rent_to_sa", "commodities", "alternatives", "esg", "fractional_pe_vc", "private_market_platforms", "capital_protected_notes", "thematics_packaged", "copy_trading", "royalties", "businesses", "mini_bonds", "timepieces", "fine_wine", "art", "collectibles", "luxury_assets", "entertainment_finance", "insurance_investments", "sports_investments"];
 const VENUES: Record<string, (s: string, place: string, year: number) => string> = {
   auction: (s, p) => `${s} specialist auction house online bidding ${p}`, marketplace: (s, p) => `${s} online marketplace verified sellers ${p}`,
   price_data: (s) => `${s} sold prices database auction results archive`, dealer: (s, p) => `independent ${s} specialist dealer ${p}`,
@@ -50,6 +50,7 @@ export const DESK_NAMES = new Set(DESK_TOOLS.map((t) => t.function.name));
 export const DESK_BRIEF = `
 YOU AND THE SCRAPER ARE ONE SYSTEM
 The scraper is your bulk search. It finds listings across many platforms; you decide which deserve money and attention. Both of you write to one queue of deals, which the administrator sees beside this conversation.
+- Our focus is timepieces (watches), luxury_assets (handbags, signed jewellery) and collectibles (cards). If asked to scan without a category, use these three.
 - "Find", "scan" or "source" across a whole category: look at deal_flow first, because suitable finds may already be waiting. If they're too few or old, use run_scan. Say it takes a few minutes and that finds appear under Deals. Don't wait for it or guess at its results.
 - One specific item, a narrow brief or a deal needed now: search it yourself with web_research, then save_deal.
 - "Assess", "judge" or "which are best": for each deal, read its listing, find real sales, then call assess_deal. Three deals at most per request, best prospects first. Pursue means the evidence supports buying at this price. Hold means something important is missing. Reject means overpriced, unproven or unsafe.
@@ -61,7 +62,7 @@ The scraper is your bulk search. It finds listings across many platforms; you de
 
 const LABEL: Record<string, (a: any) => string> = {
   web_research: (a) => `Searched: ${(a?.queries ?? []).slice(0, 3).map((q: unknown) => String(q).slice(0, 70)).join("; ")}`, read_web_page: (a) => `Read ${siteOf(String(a?.url ?? "")) ?? "a page"}`,
-  price_check: () => "Compared sale prices", project_returns: () => "Worked out costs and returns", save_market_pick: (a) => `Saved ${String(a?.code ?? "a pick").slice(0, 40)} for approval`, save_deal: (a) => `Saved ${String(a?.title ?? "a deal").slice(0, 80)}`, create_deal_folder: () => "Started a deal folder",
+  buying_plan: (a) => `Planned a search: ${String(a?.item ?? "").slice(0, 60)}`, price_check: () => "Compared sale prices", project_returns: () => "Worked out costs and returns", save_market_pick: (a) => `Saved ${String(a?.code ?? "a pick").slice(0, 40)} for approval`, save_deal: (a) => `Saved ${String(a?.title ?? "a deal").slice(0, 80)}`, create_deal_folder: () => "Started a deal folder",
   deal_flow: () => "Looked through the deal queue", run_scan: (a) => `Started a scan: ${(a?.categories ?? []).join(", ").replace(/_/g, " ")}`, assess_deal: () => "Recorded a verdict", find_price: () => "Researched a price", analyse_strategy: () => "Compared ways to make a return", find_platforms: (a) => `Looked for platforms: ${String(a?.subject ?? "").slice(0, 60)}`,
   write_document: (a) => `Wrote ${String(a?.title ?? "a document").slice(0, 80)}`, platform_status: () => "Checked platform status", ai_usage: () => "Checked AI usage", query_table: (a) => `Looked up ${String(a?.table ?? "records").replace(/_/g, " ")}`,
   count_rows: (a) => `Counted ${String(a?.table ?? "records").replace(/_/g, " ")}`, find_users: () => "Searched users",

@@ -3,6 +3,7 @@ import { meteredFetch } from "../_shared/metered.ts";
 import { requireAdmin } from "../_shared/guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { ALIAS, DIRECTORY, siteOf } from "../_shared/sourcing/directory.ts";
+import { FOCUS_SCAN, FOCUS_SEARCHES, FOCUS_SUBS } from "../_shared/focus.ts";
 import { deepDive, type Dive, diveText, priceOnPage } from "../_shared/sourcing/deepDive.ts";
 
 const corsHeaders = {
@@ -747,7 +748,9 @@ interface SearchResultItem {
 // queries look for specific, publicly listed opportunities (with a price or
 // minimum where the listing shows one) rather than market commentary.
 const LISTING_QUERIES: Record<string, string[]> = {
+  ...FOCUS_SEARCHES,
   real_estate: ["investment property for sale guide price yield {Y}", "commercial property for sale auction lot guide price {Y}", "off-plan development investment minimum investment {Y}", "fractional property investment platform open opportunity invest from"],
+  overseas_property: ["apartment for sale title deeds price per square metre rental income {Y}", "tenanted investment property for sale Spain Portugal Greece Cyprus price {Y}", "apartment for sale Nairobi Accra Cape Town Dubai freehold title price {Y}", "bank owned repossessed property for sale Europe title deed price"],
   land: ["development land for sale planning permission guide price {Y}", "farmland for sale acres price per acre {Y}", "woodland forestry for sale investment price {Y}", "land plots for sale investment asking price"],
   rent_to_rent: ["rent to rent HMO deal for sale sourcing fee {Y}", "rent to rent opportunity guaranteed rent landlord deal {Y}", "R2R deal packaged sourcing fee monthly profit", "rent to rent business for sale"],
   rent_to_sa: ["serviced accommodation rent to SA deal sourcing fee {Y}", "serviced apartment business for sale {Y}", "short let management company for sale", "R2SA deal packaged monthly profit"],
@@ -762,11 +765,8 @@ const LISTING_QUERIES: Record<string, string[]> = {
   royalties: ["music royalty catalog for sale auction asking price {Y}", "royalty exchange listing annual income price {Y}", "film royalty investment opportunity minimum {Y}", "patent royalty stream for sale {Y}"],
   businesses: ["business for sale asking price revenue profit {Y}", "established business for sale UK asking price {Y}", "franchise opportunity investment required {Y}", "SME acquisition opportunity asking price EBITDA"],
   mini_bonds: ["mini bond open for investment interest rate minimum investment {Y}", "loan note offer open minimum investment {Y}", "corporate bond retail offer {Y} minimum", "green mini bond raising {Y}"],
-  timepieces: ["Rolex for sale price {Y}", "Patek Philippe auction estimate {Y}", "Audemars Piguet Royal Oak for sale price {Y}", "watch auction lot estimate {Y}"],
   fine_wine: ["fine wine case for sale price per case {Y}", "en primeur release price {Y}", "whisky cask for sale price {Y}", "fine wine auction lot estimate {Y}"],
   art: ["artwork for sale price gallery {Y}", "art auction upcoming lot estimate {Y}", "fractional art investment offering price per share {Y}", "contemporary artist edition for sale price"],
-  collectibles: ["trading card auction lot estimate {Y}", "rare comic for sale price {Y}", "sports memorabilia auction estimate {Y}", "rare sneakers for sale price {Y}"],
-  luxury_assets: ["yacht for sale asking price {Y}", "classic car auction estimate {Y}", "supercar for sale price {Y}", "Hermes Birkin for sale price {Y}"],
   entertainment_finance: ["film financing opportunity investors minimum investment {Y}", "EIS film fund open {Y}", "TV production investment opportunity raising {Y}", "esports team investment raising {Y}"],
   insurance_investments: ["life settlement fund minimum investment {Y}", "annuity rates offer {Y}", "insurance linked securities fund minimum investment", "with-profits bond minimum investment {Y}"],
   sports_investments: ["football club for sale asking price {Y}", "football club investment raising fan shares {Y}", "racehorse syndicate share price {Y}", "sports team minority stake for sale {Y}"],
@@ -774,7 +774,9 @@ const LISTING_QUERIES: Record<string, string[]> = {
 
 // Sub-categories shown on Opportunity Intelligence, per category.
 const SUB_CATEGORIES: Record<string, string[]> = {
+  ...FOCUS_SUBS,
   real_estate: ["Residential Property", "Commercial Property", "Industrial Property", "Student Housing", "Holiday Rentals", "Build-to-Rent", "International Property"],
+  overseas_property: ["Holiday Lets", "Long-Term Rentals", "Bank-Owned Property", "New Build", "Land Overseas"],
   land: ["Land Banking", "Farmland", "Development Land", "Strategic Land", "Forestry"],
   rent_to_rent: ["HMO Rent to Rent", "Single Let R2R", "Corporate Lets", "Guaranteed Rent Schemes"],
   rent_to_sa: ["Short-Term Lets", "Corporate Stays", "Airbnb R2SA", "Aparthotel Conversions"],
@@ -789,11 +791,8 @@ const SUB_CATEGORIES: Record<string, string[]> = {
   royalties: ["Music Royalties", "Film Royalties", "Publishing Royalties", "Patent Royalties"],
   businesses: ["SMEs", "Startups", "Franchises", "Established Businesses"],
   mini_bonds: ["Corporate Mini Bonds", "Property Mini Bonds", "Green Mini Bonds", "Loan Notes"],
-  timepieces: ["Rolex", "Patek Philippe", "Audemars Piguet", "Vintage", "Limited Editions"],
   fine_wine: ["Bordeaux", "Burgundy", "Champagne", "Rare Whisky"],
   art: ["Fine Art", "Contemporary", "Blue Chip Artists", "Editions"],
-  collectibles: ["Rare Whisky", "Sneakers", "Comics", "Trading Cards", "Memorabilia"],
-  luxury_assets: ["Yachts", "Jets", "Supercars", "Rare Handbags", "Jewelry"],
   entertainment_finance: ["Film Financing", "TV Production Finance", "Sports Rights", "Esports Organizations"],
   insurance_investments: ["Annuities", "Whole Life Insurance", "Universal Life Policies", "Premium Finance Structures", "Life Settlements"],
   sports_investments: ["Football Clubs", "Athlete-Backed Ventures", "Sports Trading Cards", "Racehorses"],
@@ -952,7 +951,8 @@ serve(async (req) => {
       "South Asia (India Pakistan Bangladesh)",
       "Greater China (China Taiwan)",
     ];
-    const effectiveRegion = region || GLOBAL_REGIONS[Math.floor(Date.now() / 3600000) % GLOBAL_REGIONS.length];
+    // Our clients are UK buyers, so watches, bags and cards are looked for in the UK.
+    const effectiveRegion = region || (FOCUS_SCAN[effectiveCategory] ? "United Kingdom" : "") || GLOBAL_REGIONS[Math.floor(Date.now() / 3600000) % GLOBAL_REGIONS.length];
 
     const regionalize = (q: string) => `${q} ${effectiveRegion}`;
     // Live Deal Alert categories search for specific public listings first
@@ -1046,7 +1046,7 @@ serve(async (req) => {
 
     const isOverseasProperty = effectiveCategory === "overseas_property";
     const isBusinessMA = effectiveCategory === "businesses";
-    const isTimepieces = effectiveCategory === "timepieces";
+    const focused = FOCUS_SCAN[effectiveCategory];
 
     const economicAnalysisInstructions = isOverseasProperty ? `
 
@@ -1086,25 +1086,12 @@ In "risk_level", factor in: market timing, competition, regulatory risk, team ex
 
 Focus on REAL companies with verifiable data from Crunchbase, TechCrunch, PitchBook, Sifted, EU-Startups, Seedrs, etc.
 Do NOT invent companies. If data is limited, say so honestly.
-` : isTimepieces ? `
+` : focused ? `
 
-CRITICAL ADDITIONAL INSTRUCTIONS FOR TIMEPIECES:
-You are an expert horological investment analyst. You MUST find REAL, SPECIFIC watches and timepieces that represent genuine investment opportunities. For each opportunity include:
-
-1. **Watch Profile**: Exact reference number, brand, model name, year of manufacture, case material, movement type
-2. **Market Data**: Current market price, price trend over last 12-24 months (appreciating/stable/declining), retail vs secondary market premium/discount
-3. **Investment Metrics**: 1-year return, 3-year return, 5-year CAGR where available, production numbers (limited vs mass production)
-4. **Condition & Provenance**: Box & papers status, service history importance, provenance value factors
-5. **Liquidity**: Ease of resale, auction house demand, dealer buy-back rates, average time to sell
-6. **Risk Factors**: Counterfeiting risk, brand strategy changes (discontinuation effect), market saturation, condition depreciation
-
-In "key_metrics", ALWAYS include: "reference_number", "brand", "case_material", "movement", "year_range", "production_quantity" (if limited), "price_trend" (Appreciating/Stable/Declining), "liquidity" (High/Medium/Low), "1yr_return", "condition_importance" (Critical/Important/Moderate).
-In "investment_thesis", explain WHY this specific reference is compelling — discontinuation hype, collector demand, historical significance, celebrity provenance, or scarcity dynamics.
-In "risk_level", consider: market cycle positioning, brand reputation trajectory, counterfeit prevalence, and maintenance costs (servicing).
-
-Focus on REAL watches with verifiable market data from Chrono24, WatchCharts, Phillips, Christie's, Sotheby's, Hodinkee.
-Include blue-chip references (Rolex Daytona, Submariner, Patek Nautilus, AP Royal Oak) AND emerging value picks (Tudor, Omega Speedmaster, Grand Seiko, independent brands).
-Do NOT invent references. Use real auction results and market index data.
+WHAT TO LOOK FOR:
+${focused}
+Only items a buyer in the UK could buy now, from a listing that states its price. In "investment_thesis", say what makes this example easier to resell than others like it, and what isn't proven. Leave out claims about future prices.
+Give analyst_rating "Hold" unless the page itself shows completed sales. Leave projected_returns empty.
 ` : "";
 
     const systemPrompt = `You are an investment research analyst at FlowPulse, an institutional-grade financial platform. Your task is to analyze raw scraped research data and identify INDIVIDUAL, SPECIFIC investment opportunities that an admin can list on the platform.

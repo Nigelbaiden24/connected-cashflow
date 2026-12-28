@@ -9,8 +9,8 @@ import { ACTORS, inputSummary, runActor, type ActorKey, type RunResult } from ".
 
 export type ApifySettings = { enabled: boolean; linkedin: boolean; daily_runs: number; daily_usd: number };
 export const APIFY_DEFAULTS: ApifySettings = { enabled: false, linkedin: false, daily_runs: 30, daily_usd: 5 };
-/** The actors FlowPulse may use. People search, profiles and company employees are left out on purpose. */
-export const FP_ACTORS: ActorKey[] = ["linkedin_posts", "linkedin_company", "ebay_sold", "web_crawl"];
+/** The actors FlowPulse may use. People search, profiles and company employees are left out on purpose, and so is eBay, whose terms ban scraping and AI agents without its permission (2026-12-28). */
+export const FP_ACTORS: ActorKey[] = ["linkedin_posts", "linkedin_company", "web_crawl"];
 
 export function parseApifySettings(v: unknown): ApifySettings {
   const o = (v ?? {}) as Partial<ApifySettings>, n = (x: unknown, d: number, max: number) => (Number(x) > 0 ? Math.min(Number(x), max) : d);
@@ -27,7 +27,7 @@ export async function apifyReady(key?: ActorKey): Promise<{ ok: true; settings: 
   const { data } = await db().from("platform_config").select("value").eq("key", "apify").maybeSingle();
   const settings = parseApifySettings(data?.value);
   if (!settings.enabled) return { ok: false, reason: "Apify is switched off. The administrator can turn it on in Agent, Sourcing, Apify." };
-  if (key && !FP_ACTORS.includes(key)) return { ok: false, reason: "FlowPulse doesn't use Apify for data about people." };
+  if (key && !FP_ACTORS.includes(key)) return { ok: false, reason: "FlowPulse doesn't use Apify for that: no data about people, and no eBay." };
   if (key && ACTORS[key].linkedin && !settings.linkedin) return { ok: false, reason: "LinkedIn through Apify is switched off. The administrator can turn it on in Agent, Sourcing, Apify." };
   return { ok: true, settings };
 }

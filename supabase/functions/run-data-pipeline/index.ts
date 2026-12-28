@@ -27,7 +27,7 @@ const SOURCE_MAP: Record<string, { fn: string; targetTable: string; platform: st
 // Every investment category exposed on Opportunity Intelligence — fully fanned
 // out on every daily run so users see fresh opportunities across the board.
 const OPPORTUNITY_RESEARCH_CATEGORIES = [
-  "real_estate","land","rent_to_rent","rent_to_sa",
+  "real_estate","overseas_property","land","rent_to_rent","rent_to_sa",
   "commodities","alternatives","esg","fractional_pe_vc",
   "private_market_platforms","capital_protected_notes","thematics_packaged",
   "copy_trading","royalties","businesses","mini_bonds","timepieces",
@@ -415,8 +415,12 @@ async function runOneSource(supabase: any, schedule: any): Promise<any> {
   const payloads: any[] = [];
   const results = await Promise.all(bodies.map(runOne));
   for (const r of results) if (r) payloads.push(r);
+  // When no search or page came back at all, the web reader is blocked. That is a failure, not an empty market.
+  const tried = payloads.flatMap((p) => (Array.isArray(p?.sourceLog) ? p.sourceLog : []));
+  const blocked = tried.length > 0 && tried.every((t: any) => t?.status === "error");
+  if (blocked) errors.unshift({ error: `None of ${tried.length} web searches completed, so nothing was read. The Firecrawl credits or today's web reading limit have probably run out.` });
 
-  if (payloads.length === 0) {
+  if (payloads.length === 0 || blocked) {
     const finishedAt = new Date();
     await supabase.from("pipeline_runs").update({
       status: "failed", finished_at: finishedAt.toISOString(),
