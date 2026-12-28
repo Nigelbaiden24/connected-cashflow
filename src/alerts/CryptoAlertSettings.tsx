@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Button, Input, Label, Switch } from "./host";
+import { Button, Input, Label, Switch, WORD } from "./host";
 import { KINDS, SEVERITY, useCoins, usePreferences, useSavePreferences, type Preferences } from "./data";
 import { Page, WatchButton } from "./parts";
 
@@ -8,11 +8,11 @@ export default function CryptoAlertSettings() {
   const saved = usePreferences(), save = useSavePreferences(), { data: coins = [] } = useCoins();
   const [p, setP] = useState<Preferences | null>(null);
   useEffect(() => { if (saved.data) setP(saved.data); }, [saved.data]);
-  if (saved.isError) return <Page back title="Alert settings"><p>Your settings couldn't be loaded. <button type="button" className="text-primary underline" onClick={() => void saved.refetch()}>Try again</button></p></Page>;
+  if (saved.isError) return <Page back title={`${WORD[0].toUpperCase()}${WORD.slice(1)} settings`}><p>Your settings couldn't be loaded. <button type="button" className="text-primary underline" onClick={() => void saved.refetch()}>Try again</button></p></Page>;
   if (!p) return <div className="m-8 h-60 animate-pulse rounded-xl bg-muted" />;
   const set = (x: Partial<Preferences>) => setP({ ...p, ...x }), quiet = p.quiet_from !== null;
   return (
-    <Page back title="Alert settings" intro="These choices control notifications. Every alert can still be read in the app.">
+    <Page back title={`${WORD[0].toUpperCase()}${WORD.slice(1)} settings`} intro={`These choices control notifications. Every ${WORD} can still be read in the app.`}>
       <section className="rounded-xl border bg-card p-4"><h2 className="font-semibold">Coins you watch</h2>
         <ul className="mt-2 divide-y">{coins.map((c) => <li key={c.id} className="flex items-center justify-between"><span>{c.name} <span className="text-muted-foreground">{c.symbol}</span></span><WatchButton asset={c.id} name={c.name} /></li>)}</ul></section>
       <form className="space-y-6 rounded-xl border bg-card p-4" onSubmit={(e) => { e.preventDefault(); save.mutate(p); }}>

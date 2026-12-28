@@ -1,0 +1,67 @@
+import { useState } from "react";
+import { ArrowDown, ArrowUp, BarChart3, ChevronDown, Radio, SlidersHorizontal, Star } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { SEVERITY, useAlerts, useCoins, useRunning, useWatch, useWatched, when, type AlertRow } from "@/alerts/data";
+import { DISCLAIMER } from "@/alerts/parts";
+import { useTicker, weekReading } from "../ticker";
+import { CoinBadge, DOWN, Pill, RangeBar, UP } from "../visuals";
+import { Choices, Empty, Heading, Loading, Problem, Screen, Title } from "../ui";
+
+type Show = "all" | "mine" | "move" | "high" | "low" | "volume";
+const SHOW = [["all", "All"], ["mine", "My coins"], ["move", "Price moves"], ["high", "New highs"], ["low", "New lows"], ["volume", "Volume"]] as const;
+const DAY = (s: string) => { const d = new Date(s), t = new Date(), y = new Date(Date.now() - 86_400_000); return d.toDateString() === t.toDateString() ? "Today" : d.toDateString() === y.toDateString() ? "Yesterday" : d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }); };
+
+/** The member's signals. Each says what happened to a price, with its working. None says what to do about it. */
+export default function Signals() {
+  const [show, setShow] = useState<Show>("all"), [limit, setLimit] = useState(25);
+  const { data: watched = [] } = useWatched(), { data: running } = useRunning(), coins = useCoins();
+  const mine = show === "mine", q = useAlerts(limit, mine ? watched : undefined, mine || show === "all" ? "all" : show);
+  const rows = mine && !watched.length ? [] : q.data ?? [], names = new Map((coins.data ?? []).map((c) => [c.id, c]));
+  const days = rows.reduce((m, a) => m.set(DAY(a.created_at), [...(m.get(DAY(a.created_at)) ?? []), a]), new Map<string, AlertRow[]>());
+  return (
+    <Screen>
+      <div className="flex items-start justify-between gap-3"><Title sub="What prices have done, and the figures behind it.">Signals</Title><Link to="/investor/crypto-alerts/settings" aria-label="Signal settings" className="fp-card fp-press flex h-12 w-12 shrink-0 items-center justify-center"><SlidersHorizontal className="h-5 w-5" /></Link></div>
+      <Watching watched={watched} />
+      <section><Heading>Latest</Heading>
+        {running === false && <p role="status" className="mb-3 rounded-2xl border border-amber-300/30 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">Live checking is switched off, so no new signals will arrive for now.</p>}
+        <div className="mb-4"><Choices label="Show" value={show} onChange={(v) => { setShow(v); setLimit(25); }} options={SHOW} /></div>
+        {q.isLoading && !(mine && !watched.length) ? <Loading label="Loading signals" /> : q.isError ? <Problem text="Your signals couldn't be loaded." retry={() => void q.refetch()} /> : !rows.length
+          ? <Empty icon={mine && !watched.length ? Star : Radio} title={mine && !watched.length ? "You aren't watching any coins yet" : "Nothing here yet"}>{mine && !watched.length ? "Tap the star beside a coin above to watch it." : "A signal appears when a price or trading volume crosses a set level."}</Empty>
+          : <div className="space-y-6">{[...days].map(([day, list]) => <section key={day}><h3 className="mb-2 text-sm font-semibold text-muted-foreground">{day}</h3><ul className="space-y-3">{list.map((a) => <Card key={a.id} a={a} symbol={names.get(a.asset_id)?.symbol ?? a.asset_id.toUpperCase()} />)}</ul></section>)}</div>}
+        {rows.length >= limit && limit < 500 && <Button variant="outline" className="mt-4 h-12 w-full" onClick={() => setLimit((n) => n + 25)}>Show more</Button>}</section>
+      <p className="text-sm leading-relaxed text-muted-foreground">{DISCLAIMER}</p>
+    </Screen>
+  );
+}
+
+function Card({ a, symbol }: { a: AlertRow; symbol: string }) {
+  const up = a.direction === "up", colour = a.kind === "volume" ? "#7dd3fc" : up ? UP : DOWN, Icon = a.kind === "volume" ? BarChart3 : up ? ArrowUp : ArrowDown;
+  return (
+    <li className="fp-card relative overflow-hidden"><span aria-hidden="true" className="absolute inset-y-0 left-0 w-1" style={{ background: colour }} />
+      <Link to={`/investor/crypto-alerts/${a.asset_id}?alert=${a.id}`} className="block p-4 pl-5 active:bg-white/[0.04]">
+        <span className="flex items-start gap-3"><span className="relative"><CoinBadge symbol={symbol} size={44} /><span aria-hidden="true" className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full text-[#071022]" style={{ background: colour }}><Icon className="h-3.5 w-3.5" strokeWidth={3} /></span></span>
+          <span className="min-w-0 flex-1"><span className="block font-semibold leading-snug">{a.title}</span><span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground"><time dateTime={a.created_at}>{when(a.created_at)}</time><span className="flex items-center gap-1.5"><span aria-hidden="true" className="flex gap-0.5">{[1, 2, 3].map((n) => <span key={n} className="h-3 w-1 rounded-full" style={{ background: n <= a.severity ? colour : "rgb(255 255 255 / .16)" }} />)}</span>{SEVERITY[a.severity]}</span></span></span></span>
+        <span className="mt-3 block text-sm leading-relaxed text-foreground/85">{a.body}</span>
+      </Link>
+      <details className="group border-t border-white/[0.07] pl-5 pr-4 text-sm"><summary className="flex min-h-12 cursor-pointer list-none items-center justify-between text-primary">How this was worked out<ChevronDown aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-180" /></summary>
+        <div className="space-y-2 pb-4 text-muted-foreground"><p>{a.unknown}</p>{a.facts.map((f) => <p key={f.rule} className="break-words font-mono text-xs leading-5">{f.calculation}</p>)}<p>Source: {a.provider}, {when(a.source_at)}. {a.checked_with ? `Checked against ${a.checked_with}.` : "There was no second source to check against."}</p></div></details>
+    </li>
+  );
+}
+
+/** Where each watched coin stands this week. With nothing watched, all the coins we check are offered. */
+function Watching({ watched }: { watched: string[] }) {
+  const coins = useCoins(), market = useTicker(), watch = useWatch();
+  if (!coins.data?.length) return null;
+  const list = [...coins.data].sort((a, b) => Number(watched.includes(b.id)) - Number(watched.includes(a.id)));
+  return (
+    <section><Heading>This week</Heading>
+      <ul className="fp-scroll">{list.map((c) => { const t = market.data?.coins.find((x) => x.id === c.id), w = t && weekReading(t), on = watched.includes(c.id); return (
+        <li key={c.id} className="fp-card relative w-72 p-4">
+          <button type="button" aria-pressed={on} aria-label={`Watch ${c.name}`} disabled={watch.isPending} onClick={() => watch.mutate({ asset: c.id, on: !on })} className="absolute right-1.5 top-1.5 flex h-11 w-11 items-center justify-center"><Star className={`h-5 w-5 ${on ? "fill-amber-400 text-amber-400" : "text-muted-foreground"}`} /></button>
+          <Link to={`/investor/crypto-alerts/${c.id}`} className="block"><span className="flex items-center gap-3 pr-10"><CoinBadge symbol={c.symbol} /><span><span className="block font-semibold">{c.name}</span>{t && <><Pill value={t.change_24h} /> <span className="text-xs text-muted-foreground">24h</span></>}</span></span>
+            {w ? <><span className="mb-4 mt-4 block text-sm">{w.text}</span><RangeBar {...w} /></> : <span className="mt-4 block text-sm text-muted-foreground">This week's readings aren't available right now.</span>}</Link>
+        </li>); })}</ul></section>
+  );
+}

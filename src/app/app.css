@@ -1,0 +1,50 @@
+/* The FlowPulse app's look: midnight blue, light from the brand's blue, and movement that comes from real prices. */
+.fp-app {
+  --background: 222 62% 6%; --foreground: 210 40% 97%;
+  --card: 220 48% 10%; --card-foreground: 210 40% 97%; --popover: 220 48% 12%; --popover-foreground: 210 40% 97%;
+  --primary: 199 94% 62%; --primary-foreground: 222 62% 8%; --secondary: 220 40% 16%; --secondary-foreground: 210 40% 97%;
+  --muted: 219 38% 16%; --muted-foreground: 214 26% 72%; --accent: 219 38% 18%; --accent-foreground: 210 40% 97%;
+  --destructive: 0 84% 68%; --destructive-foreground: 222 62% 8%; --border: 218 34% 20%; --input: 218 34% 26%; --ring: 199 94% 62%;
+  color-scheme: dark;
+}
+html.fp-app, html.fp-app body { background: #060c19; overscroll-behavior: none; }
+.fp-app .display { font-family: "Space Grotesk", Inter, system-ui, sans-serif; letter-spacing: -0.02em; }
+/* The shared alert screens style their notices for a light page. */
+.fp-app .bg-amber-50 { background: rgb(251 191 36 / .1); border-color: rgb(251 191 36 / .35); color: #fde9b8; }
+
+/* Slow light behind every screen */
+.fp-sky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.fp-sky::before, .fp-sky::after { content: ""; position: absolute; width: 90vmax; height: 60vmax; border-radius: 50%; }
+.fp-sky::before { left: -35vmax; top: -38vmax; background: radial-gradient(closest-side, rgb(21 131 204 / .38), transparent); animation: fp-drift 22s ease-in-out infinite alternate; }
+.fp-sky::after { right: -45vmax; top: -20vmax; background: radial-gradient(closest-side, rgb(45 212 191 / .16), transparent); animation: fp-drift 28s ease-in-out infinite alternate-reverse; }
+@keyframes fp-drift { to { transform: translate3d(12vmax, 7vmax, 0) scale(1.15); } }
+
+.fp-card { border: 1px solid rgb(148 190 255 / .13); background: linear-gradient(160deg, rgb(34 58 99 / .55), rgb(13 25 48 / .72)); border-radius: 1.25rem; box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 14px 34px -22px #000; }
+.fp-press { transition: transform .16s ease, background-color .16s ease; }
+.fp-press:active { transform: scale(.975); }
+
+/* Things arrive one after another when a screen opens */
+.fp-in > * { animation: fp-rise .45s cubic-bezier(.2,.8,.2,1) both; }
+.fp-in > *:nth-child(2) { animation-delay: .05s; } .fp-in > *:nth-child(3) { animation-delay: .1s; } .fp-in > *:nth-child(4) { animation-delay: .15s; } .fp-in > *:nth-child(n+5) { animation-delay: .2s; }
+@keyframes fp-rise { from { opacity: 0; transform: translateY(14px); } }
+
+/* The pulse: one repeating beat sliding past */
+.fp-pulse { animation: fp-slide 7s linear infinite; }
+@keyframes fp-slide { to { transform: translateX(-50%); } }
+.fp-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: fp-draw 1.1s ease-out forwards; }
+@keyframes fp-draw { to { stroke-dashoffset: 0; } }
+.fp-live { animation: fp-live 2s ease-out infinite; }
+@keyframes fp-live { from { box-shadow: 0 0 0 0 rgb(52 211 153 / .6); } to { box-shadow: 0 0 0 9px rgb(52 211 153 / 0); } }
+
+.fp-scroll { display: flex; gap: .75rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: -1rem; padding-inline: 1rem; scroll-padding-inline: 1rem; }
+.fp-scroll::-webkit-scrollbar { display: none; }
+.fp-scroll > * { scroll-snap-align: start; flex-shrink: 0; }
+@media (min-width: 768px) { .fp-scroll { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; } }
+
+/* Shared parts, dressed for this app. The site-wide 44-pixel rule for buttons turned switches into circles; the row around each is the touch area. */
+.fp-app .rounded-xl.bg-card { border-color: rgb(148 190 255 / .13); background: linear-gradient(160deg, rgb(34 58 99 / .55), rgb(13 25 48 / .72)); border-radius: 1.25rem; }
+.fp-app button[role="switch"] { position: relative; width: 3.25rem; min-width: 3.25rem; height: 2rem; min-height: 2rem; padding: 0 2px; border: 0; }
+.fp-app button[role="switch"]::after { content: ""; position: absolute; inset: -8px; }
+.fp-app button[role="switch"] > span { width: 1.6rem; height: 1.6rem; background: #fff; }
+.fp-app button[role="switch"][data-state="checked"] > span { transform: translateX(1.4rem); }
+.fp-app button[role="switch"][data-state="unchecked"] { background: rgb(255 255 255 / .18); }

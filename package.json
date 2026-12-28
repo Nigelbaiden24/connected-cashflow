@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "build:mobile": "vite build --mode mobile",
-    "cap:sync": "npm run build:mobile && cap sync android",
+    "cap:sync": "npm run build:mobile && cap sync",
+    "store:check": "node scripts/store-check.mjs",
     "cap:open": "cap open android",
     "cap:run": "npm run build:mobile && cap run android"
   },

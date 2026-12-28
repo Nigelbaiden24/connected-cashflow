@@ -1,182 +1,44 @@
-import { BRAND_FULL } from "@/lib/brand";
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect } from "react";
+import { Link } from "react-router-dom";
+import { Bell, Download, Maximize, RefreshCw } from "lucide-react";
+import "@/app/app.css";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Download, Smartphone, CheckCircle2, ArrowLeft } from "lucide-react";
-import flowpulseLogo from "@/assets/flowpulse-logo.png";
+import { deviceOf, useInstall, type Device } from "@/app/install";
+import { RISK_LINE } from "@/app/legal";
+import { BRAND_FULL } from "@/lib/brand";
 
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+const STEPS: Record<Device, { title: string; steps: string[]; note?: string }> = {
+  iphone: { title: "On your iPhone", steps: ["Open this page in Safari.", "Tap the Share button (a square with an arrow pointing up). On newer iPhones it may be behind the three dots.", "Scroll down and tap Add to Home Screen, then Add.", "Open FlowPulse from its new icon and sign in there."], note: "Notifications need iOS 16.4 or later, and only work when FlowPulse is opened from its icon." },
+  ipad: { title: "On your iPad", steps: ["Open this page in Safari.", "Tap the Share button (a square with an arrow pointing up).", "Tap Add to Home Screen, then Add.", "Open FlowPulse from its new icon and sign in there."], note: "Notifications need iPadOS 16.4 or later, and only work when FlowPulse is opened from its icon." },
+  android: { title: "On your Android phone or tablet", steps: ["Open this page in Chrome.", "Tap the three dots at the top right.", "Tap Install app or Add to Home screen, then Install.", "Open FlowPulse from its new icon."] },
+  "mac-safari": { title: "On your Mac", steps: ["Open the File menu in Safari.", "Choose Add to Dock, then Add.", "Open FlowPulse from the Dock."], note: "This needs macOS Sonoma or later. On an older Mac, use Chrome or Edge." },
+  computer: { title: "On your computer", steps: ["Open this page in Chrome or Edge.", "Choose the install icon at the right of the address bar, or open the browser's menu and look for Install.", "Open FlowPulse like any other program."], note: "This works on Windows, Mac, Chromebook and Linux." },
+};
+const ORDER: Device[] = ["iphone", "android", "computer", "mac-safari", "ipad"];
+const GOOD = [[Maximize, "Opens in its own window, like any other app"], [Bell, "Sends alerts to your device, if you turn them on"], [RefreshCw, "Updates itself, with no store account needed"]] as const;
+
+function Steps({ d }: { d: Device }) {
+  const s = STEPS[d];
+  return <><ol className="list-decimal space-y-2 pl-5 leading-relaxed">{s.steps.map((x) => <li key={x}>{x}</li>)}</ol>{s.note && <p className="mt-3 text-sm text-muted-foreground">{s.note}</p>}</>;
 }
 
-const Install = () => {
-  const navigate = useNavigate();
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
-
-  useEffect(() => {
-    const ua = navigator.userAgent || "";
-    setIsIOS(/iphone|ipad|ipod/i.test(ua));
-
-    const handler = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-    };
-
-    window.addEventListener('beforeinstallprompt', handler);
-
-    // Check if already installed (covers both standard PWA + iOS Safari)
-    if (
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true
-    ) {
-      setInstalled(true);
-    }
-
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handler);
-    };
-  }, []);
-
-
-  const handleInstall = async () => {
-    if (!deferredPrompt) return;
-
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    
-    if (outcome === 'accepted') {
-      setInstalled(true);
-      setDeferredPrompt(null);
-    }
-  };
-
+/** /install: how to add FlowPulse to a phone or computer without an app store. */
+export default function Install() {
+  const { canInstall, installed, install } = useInstall(), mine = deviceOf();
+  useEffect(() => { document.title = `Get the app | ${BRAND_FULL}`; }, []);
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <Card className="max-w-md w-full">
-        <CardHeader className="text-center">
-          <div className="flex justify-center mb-4">
-            <img src={flowpulseLogo} alt="FlowPulse" className="h-16 w-16" />
-          </div>
-          <CardTitle className="text-2xl">Install {BRAND_FULL}</CardTitle>
-          <CardDescription>
-            Get the best experience with our mobile app
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {installed ? (
-            <div className="text-center space-y-4">
-              <div className="flex justify-center">
-                <div className="p-4 bg-green-500/10 rounded-full">
-                  <CheckCircle2 className="h-12 w-12 text-green-500" />
-                </div>
-              </div>
-              <div>
-                <h3 className="font-semibold text-lg mb-2">Already Installed!</h3>
-                <p className="text-sm text-muted-foreground">
-                  FlowPulse is already installed on your device. You can find it on your home screen.
-                </p>
-              </div>
-              <Button onClick={() => navigate('/')} className="w-full">
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                Back to Home
-              </Button>
-            </div>
-          ) : deferredPrompt ? (
-            <div className="space-y-4">
-              <div className="flex justify-center">
-                <div className="p-4 bg-primary/10 rounded-full">
-                  <Download className="h-12 w-12 text-primary" />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <h3 className="font-semibold text-lg text-center">Install for Quick Access</h3>
-                <p className="text-sm text-muted-foreground text-center">
-                  Install FlowPulse to your home screen for faster access and a native app experience
-                </p>
-              </div>
-              <div className="space-y-2">
-                <div className="flex items-start gap-3 p-3 bg-muted rounded-lg">
-                  <CheckCircle2 className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
-                  <div>
-                    <p className="text-sm font-medium">Works Offline</p>
-                    <p className="text-xs text-muted-foreground">Access your data without internet</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3 p-3 bg-muted rounded-lg">
-                  <CheckCircle2 className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
-                  <div>
-                    <p className="text-sm font-medium">Fast Loading</p>
-                    <p className="text-xs text-muted-foreground">Instant startup and quick responses</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3 p-3 bg-muted rounded-lg">
-                  <CheckCircle2 className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
-                  <div>
-                    <p className="text-sm font-medium">Home Screen Access</p>
-                    <p className="text-xs text-muted-foreground">Launch directly from your phone</p>
-                  </div>
-                </div>
-              </div>
-              <Button onClick={handleInstall} className="w-full" size="lg">
-                <Download className="mr-2 h-5 w-5" />
-                Install Now
-              </Button>
-              <Button onClick={() => navigate('/')} variant="ghost" className="w-full">
-                Maybe Later
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="flex justify-center">
-                <div className="p-4 bg-primary/10 rounded-full">
-                  <Smartphone className="h-12 w-12 text-primary" />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <h3 className="font-semibold text-lg text-center">Install from Browser</h3>
-                <p className="text-sm text-muted-foreground text-center">
-                  To install FlowPulse on your device:
-                </p>
-              </div>
-              <div className="space-y-3 text-sm">
-                {isIOS ? (
-                  <div className="p-3 bg-muted rounded-lg ring-1 ring-primary/20">
-                    <p className="font-medium mb-1">On iPhone/iPad (Safari):</p>
-                    <p className="text-muted-foreground">
-                      Tap the Share button <span className="inline-block px-1">↗</span> at the bottom of Safari, then choose <strong>“Add to Home Screen”</strong>.
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="p-3 bg-muted rounded-lg">
-                      <p className="font-medium mb-1">On Android/Chrome:</p>
-                      <p className="text-muted-foreground">
-                        Tap the menu (⋮) → "Install app" or "Add to Home screen"
-                      </p>
-                    </div>
-                    <div className="p-3 bg-muted rounded-lg">
-                      <p className="font-medium mb-1">On iPhone (Safari):</p>
-                      <p className="text-muted-foreground">
-                        Tap the Share button <span className="inline-block px-1">↗</span> → "Add to Home Screen"
-                      </p>
-                    </div>
-                  </>
-                )}
-              </div>
-              <Button onClick={() => navigate('/')} variant="outline" className="w-full">
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                Back to Home
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+    <main className="fp-app dark min-h-screen bg-background text-foreground">
+      <div className="mx-auto max-w-2xl space-y-8 px-4 py-10">
+        <header className="flex items-center gap-4"><img src="/icons/icon-192.png" alt="" className="h-20 w-20 rounded-2xl shadow" /><div><h1 className="text-3xl font-bold">Get FlowPulse</h1><p className="text-muted-foreground">by Stanford Berkswell</p></div></header>
+        <ul className="space-y-3">{GOOD.map(([Icon, t]) => <li key={t} className="flex items-center gap-3"><Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />{t}</li>)}</ul>
+        <section className="rounded-2xl border bg-card p-5" aria-live="polite">
+          <h2 className="mb-3 text-xl font-semibold">{STEPS[mine].title}</h2>
+          {installed ? <p>FlowPulse is installed. Open it from its icon.</p> : canInstall ? <Button className="h-12 w-full text-base" onClick={() => void install()}><Download className="mr-2 h-5 w-5" />Install FlowPulse</Button> : <Steps d={mine} />}
+        </section>
+        <section><h2 className="mb-2 text-xl font-semibold">Other devices</h2>
+          <div className="divide-y rounded-2xl border bg-card">{ORDER.filter((d) => d !== mine).map((d) => <details key={d} className="px-5"><summary className="min-h-12 cursor-pointer py-3.5 font-medium">{STEPS[d].title}</summary><div className="pb-5"><Steps d={d} /></div></details>)}</div></section>
+        <footer className="space-y-3 border-t pt-5 text-sm text-muted-foreground"><p>{RISK_LINE}</p><p className="flex gap-5"><Link reloadDocument to="/risk" className="underline">Risks</Link><Link reloadDocument to="/privacy" className="underline">Privacy</Link><Link reloadDocument to="/terms" className="underline">Terms</Link></p></footer>
+      </div>
+    </main>
   );
-};
-
-export default Install;
+}

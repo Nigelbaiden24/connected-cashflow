@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Store signing keys
+android/key.properties
+*.jks
+*.keystore

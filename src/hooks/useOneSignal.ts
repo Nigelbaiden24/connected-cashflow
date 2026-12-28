@@ -115,6 +115,14 @@ const syncWebDevice = async (OneSignal: any) => {
   }
 };
 
+/** Detaches this browser from the member. Call it before signing out: the record can't be removed afterwards. */
+export async function forgetWebDevice() {
+  const OneSignal = window.OneSignal, id = OneSignal?.User?.PushSubscription?.id;
+  if (!id) return;
+  await (supabase as any).from("user_push_devices").delete().eq("subscription_id", id);
+  await OneSignal.logout();
+}
+
 const ensureOneSignalInitialized = async () => {
   if (typeof window === "undefined") return;
   if (sharedState.initialized || sharedState.initializing) return initPromise ?? Promise.resolve();
@@ -171,8 +179,9 @@ const ensureOneSignalInitialized = async () => {
           notifyButton: { enable: false },
           serviceWorkerParam: { scope: "/onesignal/" },
           serviceWorkerPath: "/OneSignalSDKWorker.js",
+          // Reuse the open window and take it to the alert. "focus" only brought the window forward, wherever it happened to be.
           notificationClickHandlerMatch: "origin",
-          notificationClickHandlerAction: "focus",
+          notificationClickHandlerAction: "navigate",
           allowLocalhostAsSecureOrigin: true,
           welcomeNotification: { disable: true },
         });

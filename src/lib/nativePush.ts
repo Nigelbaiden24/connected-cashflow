@@ -3,7 +3,7 @@
 // address users by their Supabase user id, so the backend sends the same way.
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "@/integrations/supabase/client";
-import { isNativeApp } from "@/lib/native";
+import { isNativeApp, PUBLIC_SITE_URL } from "@/lib/native";
 
 type OneSignalPlugin = typeof import("onesignal-cordova-plugin").default;
 
@@ -16,6 +16,17 @@ let pendingRoute: string | null = null;
 const routeListeners = new Set<(route: string) => void>();
 const foregroundListeners = new Set<(n: { title: string; body: string; route?: string }) => void>();
 
+const changeListeners = new Set<() => void>();
+/** Called when notifications are allowed, refused or refreshed on this device. */
+export function onPushChange(listener: () => void) {
+  changeListeners.add(listener);
+  return () => { changeListeners.delete(listener); };
+}
+export async function isDevicePushOn(): Promise<boolean> {
+  const mod = await initNativePush();
+  return mod ? mod.User.pushSubscription.getOptedInAsync() : false;
+}
+
 const platform = (): "ios" | "android" => (Capacitor.getPlatform() === "ios" ? "ios" : "android");
 
 /** Only same-app paths are followed from a notification. */
@@ -24,7 +35,7 @@ function safeRoute(raw: unknown): string | null {
   try {
     if (raw.startsWith("/") && !raw.startsWith("//")) return raw;
     const u = new URL(raw);
-    if (/(^|\.)flowpulse\.co\.uk$/.test(u.hostname)) return `${u.pathname}${u.search}${u.hash}`;
+    if (u.origin === PUBLIC_SITE_URL) return `${u.pathname}${u.search}${u.hash}`;
   } catch { /* not a URL */ }
   return null;
 }
@@ -83,7 +94,7 @@ export function initNativePush(): Promise<OneSignalPlugin | null> {
       });
 
       // Token or opt-in changed (granted, refreshed, revoked): keep our device record current.
-      mod.User.pushSubscription.addEventListener("change", () => { void syncDevice(); });
+      mod.User.pushSubscription.addEventListener("change", () => { void syncDevice(); changeListeners.forEach((l) => l()); });
       os = mod;
       return mod;
     } catch (e) {

@@ -33,7 +33,7 @@ export interface PushResult {
   error?: string;
 }
 
-const SITE = (Deno.env.get("PUBLIC_SITE_URL") || "https://flowpulse.co.uk").replace(/\/$/, "");
+const SITE = (Deno.env.get("PUBLIC_SITE_URL") || "https://connected-cashflow.lovable.app").replace(/\/$/, "");
 const TOPIC_COLUMN: Partial<Record<PushTopic, string>> = {
   research: "research", deals: "deals", portfolio: "portfolio", market: "market", account: "account",
 };

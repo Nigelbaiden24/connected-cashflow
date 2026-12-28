@@ -6,9 +6,10 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const isNativeApp = Capacitor.isNativePlatform();
 
-// Public website origin. Inside the native app window.location.origin is
+// Public website origin. flowpulse.co.uk expired in November 2026, so this is the address that works. When the app gets its own
+// address, set VITE_PUBLIC_SITE_URL here and the PUBLIC_SITE_URL secret for the server together. Inside the native app window.location.origin is
 // https://localhost, which must never be sent out in emails or OAuth links.
-export const PUBLIC_SITE_URL = (import.meta.env.VITE_PUBLIC_SITE_URL || "https://flowpulse.co.uk").replace(/\/$/, "");
+export const PUBLIC_SITE_URL = (import.meta.env.VITE_PUBLIC_SITE_URL || "https://connected-cashflow.lovable.app").replace(/\/$/, "");
 
 const APP_SCHEME = "uk.co.flowpulse.app";
 
@@ -35,7 +36,7 @@ const navigateInApp = (path: string) => {
   window.dispatchEvent(new PopStateEvent("popstate"));
 };
 
-// Handles uk.co.flowpulse.app://path and https://flowpulse.co.uk/path links opened into the app,
+// Handles uk.co.flowpulse.app://path and website links opened into the app,
 // including Supabase auth callbacks (?code=... or #access_token=...).
 const handleDeepLink = async (rawUrl: string) => {
   let url: URL;

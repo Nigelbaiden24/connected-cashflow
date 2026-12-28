@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
     }
 
     if (dedupe && msg.route) {
-      const { data: prior } = await sb.from("push_notification_logs").select("id").eq("url", `${(Deno.env.get("PUBLIC_SITE_URL") || "https://flowpulse.co.uk").replace(/\/$/, "")}${msg.route}`).limit(1);
+      const { data: prior } = await sb.from("push_notification_logs").select("id").eq("url", `${(Deno.env.get("PUBLIC_SITE_URL") || "https://connected-cashflow.lovable.app").replace(/\/$/, "")}${msg.route}`).limit(1);
       if (prior?.length) return json({ ok: true, skipped: "already notified" });
     }
 

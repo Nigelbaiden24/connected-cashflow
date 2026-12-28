@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { WORD } from "./host";
 import { BASE, big, money, trust, useCoins, useSeries } from "./data";
 import { Feed, Move, Page, WatchButton } from "./parts";
 
+const NAME = WORD[0].toUpperCase() + WORD.slice(1);
 const SPANS = [[24, "24 hours"], [168, "7 days"], [336, "14 days"]] as const;
 
 /** One coin: its price, chart, volume and alert history. A tapped notification opens here with its alert unfolded. */
@@ -34,7 +36,7 @@ export default function CryptoCoin() {
           <p className="mt-2 text-xs text-muted-foreground">From {money(first.usd, "$")} at {new Date(first.at).toLocaleString("en-GB")} to {money(last!.usd, "$")} at {new Date(last!.at).toLocaleString("en-GB")}. Source: CoinGecko.</p>
         </> : <p className="py-10 text-center text-sm text-muted-foreground">{series.isLoading ? "Loading prices…" : "No prices are stored for this period yet."}</p>}
       </section>
-      <section aria-labelledby="cc-alerts"><h2 id="cc-alerts" className="mb-3 text-lg font-semibold">Alert history</h2><Feed assets={[c.id]} openId={params.get("alert")} empty={`No alerts for ${c.name} yet.`} /></section>
+      <section aria-labelledby="cc-alerts"><h2 id="cc-alerts" className="mb-3 text-lg font-semibold">{NAME} history</h2><Feed assets={[c.id]} openId={params.get("alert")} empty={`No ${WORD}s for ${c.name} yet.`} /></section>
     </Page>
   );
 }

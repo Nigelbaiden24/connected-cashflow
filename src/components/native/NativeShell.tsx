@@ -5,6 +5,7 @@ import { Navigate, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, RefreshCw, WifiOff } from "lucide-react";
 import { isNativeApp } from "@/lib/native";
+import { isAppMode } from "@/app/mode";
 
 const LAST_PATH_KEY = "fp-app-last-path";
 
@@ -50,7 +51,7 @@ export function OfflineBanner() {
   if (online) return null;
   return (
     <div role="status" className="fixed inset-x-0 top-0 z-[60] flex items-center justify-center gap-2 bg-amber-500 px-3 py-1.5 text-xs font-medium text-amber-950" style={{ paddingTop: "max(0.375rem, env(safe-area-inset-top))" }}>
-      <WifiOff className="h-3.5 w-3.5" /> You're offline — showing what's already loaded.
+      <WifiOff className="h-3.5 w-3.5" /> You're offline. Showing what's already loaded.
     </div>
   );
 }
@@ -70,7 +71,7 @@ export function PullToRefresh({ children }: { children: (refreshKey: number) => 
   const startY = useRef<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
-  if (!isNativeApp) return <>{children(0)}</>;
+  if (!isAppMode) return <>{children(0)}</>;
 
   const scrollTop = () => {
     // The scrolling element differs per layout (window or an inner container).

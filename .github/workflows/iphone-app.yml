@@ -1,0 +1,30 @@
+# Builds the iPhone app on one of GitHub's Macs. Started by hand only: Mac minutes use up the free allowance ten times faster.
+# This proves that the app builds and opens. It isn't signed, so it can't be put on a phone or sent to Apple. See store/README.md.
+name: iPhone app check
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --legacy-peer-deps
+      - run: npm run build:mobile
+        env: { NODE_OPTIONS: --max-old-space-size=6000 }
+      - run: npx cap sync ios
+      - name: Build for the simulator
+        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator -derivedDataPath out CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build | tail -60
+      - name: Open it and take a picture
+        run: |
+          app=$(find out/Build/Products -name 'App.app' -maxdepth 2 | head -1)
+          test -f "$app/PrivacyInfo.xcprivacy"
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if 'iPhone' in d['name'] and 'Pro' in d['name']][-1])")
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" "$app"; xcrun simctl launch "$id" uk.co.flowpulse.app
+          sleep 25; xcrun simctl io "$id" screenshot iphone.png
+      - uses: actions/upload-artifact@v4
+        with: { name: iphone-picture, path: iphone.png, retention-days: 7 }

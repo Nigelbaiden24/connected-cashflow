@@ -249,3 +249,6 @@ verify_jwt = false
 
 [functions.crypto-alerts]
 verify_jwt = false
+
+[functions.delete-account]
+verify_jwt = false

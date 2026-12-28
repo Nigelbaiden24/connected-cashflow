@@ -1,8 +1,32 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
+import { existsSync, rmSync } from "fs";
 import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
+
+/** Files the installed app needs: everything reached from src/app/MobileApp.tsx, and what every page starts with. */
+const appOnly = new Set<string>();
+const appFiles: Plugin = {
+  name: "flowpulse-app-files",
+  generateBundle(_options, bundle) {
+    appOnly.clear();
+    const add = (name: string, deep: boolean) => {
+      const c = bundle[name];
+      if (!c || c.type !== "chunk" || appOnly.has(name)) return;
+      appOnly.add(name);
+      c.viteMetadata?.importedCss.forEach((x) => appOnly.add(x));
+      c.imports.forEach((x) => add(x, deep));
+      // The start-up file also leads to the full website, which the app doesn't need.
+      if (deep && !c.isEntry) c.dynamicImports.forEach((x) => add(x, true));
+    };
+    const chunks = Object.values(bundle).filter((c) => c.type === "chunk");
+    chunks.filter((c) => c.moduleIds.some((m) => m.endsWith("/src/app/MobileApp.tsx"))).forEach((c) => add(c.fileName, true));
+    if (!appOnly.size) this.error("src/app/MobileApp.tsx wasn't found, so the installed app would not work offline.");
+    chunks.filter((c) => c.isEntry).forEach((c) => add(c.fileName, false));
+    Object.values(bundle).filter((c) => c.type === "asset" && /\.(css|woff2)$/.test(c.fileName)).forEach((c) => appOnly.add(c.fileName));
+  },
+};
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -16,141 +40,65 @@ export default defineConfig(({ mode }) => ({
     mode === "mobile" && {
       name: "flowpulse-mobile-viewport",
       transformIndexHtml: (html: string) => html.replace(", viewport-fit=cover", ""),
+      // Pictures and files that only the website uses.
+      closeBundle: () => ['templates', 'thumbnails', 'OneSignalSDKWorker.js', 'robots.txt'].forEach((f) => rmSync(`dist/${f}`, { recursive: true, force: true })),
     },
+    mode !== "mobile" && appFiles,
     mode !== "mobile" && VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['flowpulse-logo.png', 'robots.txt'],
+      includeAssets: ['icons/*.png', 'robots.txt'],
+      includeManifestIcons: false,
       manifest: {
+        id: '/',
         name: 'FlowPulse by Stanford Berkswell',
         short_name: 'FlowPulse',
-        description: 'Research reports, market intelligence and alternative asset opportunities. Information only, not financial advice.',
-        theme_color: '#1a1f2e',
-        background_color: '#0a0f1e',
+        description: 'Crypto facts, price alerts and research. Information only, not financial advice.',
+        lang: 'en-GB',
+        dir: 'ltr',
+        theme_color: '#0a3d6b',
+        background_color: '#0f62a0',
         display: 'standalone',
         scope: '/',
         start_url: '/',
         orientation: 'any',
-        categories: ['business', 'finance', 'productivity'],
+        categories: ['finance', 'news', 'education'],
         prefer_related_applications: false,
-        icons: [
-          {
-            src: '/flowpulse-logo.png',
-            sizes: '192x192',
-            type: 'image/png',
-            purpose: 'any'
-          },
-          {
-            src: '/flowpulse-logo.png',
-            sizes: '192x192',
-            type: 'image/png',
-            purpose: 'maskable'
-          },
-          {
-            src: '/flowpulse-logo.png',
-            sizes: '256x256',
-            type: 'image/png',
-            purpose: 'any'
-          },
-          {
-            src: '/flowpulse-logo.png',
-            sizes: '384x384',
-            type: 'image/png',
-            purpose: 'any'
-          },
-          {
-            src: '/flowpulse-logo.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any'
-          }
-        ],
-        screenshots: [
-          {
-            src: '/flowpulse-logo.png',
-            sizes: '540x720',
-            type: 'image/png',
-            form_factor: 'narrow'
-          }
-        ],
+        launch_handler: { client_mode: ['navigate-existing', 'auto'] },
+        icons: [192, 512].flatMap((n) => [
+          { src: `/icons/icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any' as const },
+          { src: `/icons/maskable-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'maskable' as const },
+        ]),
+        screenshots: existsSync('public/screens') ? [
+          { src: '/screens/home.png', sizes: '1080x1920', type: 'image/png', form_factor: 'narrow' as const, label: 'Prices of the largest cryptoassets' },
+          { src: '/screens/alerts.png', sizes: '1080x1920', type: 'image/png', form_factor: 'narrow' as const, label: 'Alerts with the figures behind them' },
+          { src: '/screens/learn.png', sizes: '1080x1920', type: 'image/png', form_factor: 'narrow' as const, label: 'Short guides' },
+          { src: '/screens/wide.png', sizes: '1920x1080', type: 'image/png', form_factor: 'wide' as const, label: 'FlowPulse on a computer' },
+        ] : [],
         shortcuts: [
-          {
-            name: 'Finance Dashboard',
-            short_name: 'Finance',
-            url: '/dashboard',
-            icons: [{ src: '/flowpulse-logo.png', sizes: '192x192' }]
-          },
-          {
-            name: 'Business Dashboard',
-            short_name: 'Business',
-            url: '/business/dashboard',
-            icons: [{ src: '/flowpulse-logo.png', sizes: '192x192' }]
-          },
-          {
-            name: 'Investor Portal',
-            short_name: 'Investor',
-            url: '/investor/dashboard',
-            icons: [{ src: '/flowpulse-logo.png', sizes: '192x192' }]
-          }
-        ]
+          { name: 'Alerts', url: '/investor/crypto-alerts', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Research', url: '/investor/crypto-research', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] },
+        ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,woff,woff2}'],
-        globIgnores: ['**/templates/**', '**/OneSignalSDKWorker.js', '**/OneSignalSDK*.js'],
-        maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/~oauth/, /^\/api/, /^\/enterprise-data/, /^\/OneSignalSDKWorker\.js/, /^\/OneSignalSDK/],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-cache',
-              expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365
-              },
-              cacheableResponse: {
-                statuses: [0, 200]
-              }
-            }
-          },
-          {
-            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'gstatic-fonts-cache',
-              expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365
-              },
-              cacheableResponse: {
-                statuses: [0, 200]
-              }
-            }
-          },
-          {
-            urlPattern: /^https:\/\/.*\.supabase\.co\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'supabase-api-cache',
-              expiration: {
-                maxEntries: 50,
-                maxAgeSeconds: 60 * 5
-              },
-              cacheableResponse: {
-                statuses: [0, 200]
-              },
-              networkTimeoutSeconds: 10
-            }
-          }
-        ],
-        navigateFallback: null,
+        globPatterns: ['index.html', 'assets/*.{js,css,woff2}', 'icons/*.png'],
+        globIgnores: ['icons/share-*.png'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // Only the app's own files are stored ahead of time. The rest of the website would be a large download on a phone.
+        manifestTransforms: [async (entries) => ({ manifest: entries.filter((e) => !e.url.startsWith('assets/') || appOnly.has(e.url)), warnings: [] })],
+        // Without a connection, any app address still opens the app.
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/~oauth/, /^\/api/, /^\/enterprise-data/, /^\/OneSignalSDK/, /\.[a-z0-9]{2,5}$/i],
+        cleanupOutdatedCaches: true,
         skipWaiting: true,
-        clientsClaim: true
+        clientsClaim: true,
+        // Replies from the database are never stored here: they are private, and phones are shared.
+        runtimeCaching: [
+          { urlPattern: /\/assets\/.*\.(js|css|woff2|png|jpg|svg)$/i, handler: 'CacheFirst', options: { cacheName: 'site-files', expiration: { maxEntries: 150, maxAgeSeconds: 60 * 60 * 24 * 30 } } },
+          { urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i, handler: 'CacheFirst', options: { cacheName: 'fonts', expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 }, cacheableResponse: { statuses: [0, 200] } } },
+        ],
       },
-      devOptions: {
-        enabled: false
-      }
-    })
+      devOptions: { enabled: false },
+    }),
   ].filter(Boolean),
   build: {
     target: 'es2020',

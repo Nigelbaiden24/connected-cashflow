@@ -62,7 +62,7 @@ export async function checkQuotes(assets: AssetRef[], env: (k: string) => string
 }
 
 // ── The homepage strip ───────────────────────────────────────────────────────
-export interface TickerCoin { id: string; name: string; symbol: string; gbp: number; change_24h: number }
+export interface TickerCoin { id: string; name: string; symbol: string; gbp: number; change_24h: number; change_7d?: number | null; market_cap?: number | null; spark_usd?: number[] }
 /** Coins that only copy another asset's price: stablecoins, and wrapped or staked versions of a coin already listed. */
 const COPY = /\b(wrapped|staked|bridged|restaked|pegged|staking|tokenized|treasury|liquidity fund)\b|\busd|usd\b|stablecoin|\bdai\b|\beuro?\b/i;
 export const isCopy = (c: { name: string; symbol: string }) => COPY.test(c.name) || /usd|^dai$|^eur|^(wbtc|weth|steth|wsteth|weeth|reth|cbbtc|jitosol|bnsol|buidl|xaut|paxg|figr_heloc)$/i.test(c.symbol);
@@ -70,7 +70,15 @@ export const isCopy = (c: { name: string; symbol: string }) => COPY.test(c.name)
 /** The largest coins by market value, risers and fallers alike. Nothing is picked by hand. */
 export async function geckoLargest(env: (k: string) => string | undefined, f: Fetch = fetch, size = 14): Promise<TickerCoin[]> {
   const g = gecko(env);
-  const d = await getJson(f, `${g.base}/coins/markets?vs_currency=gbp&order=market_cap_desc&per_page=60&page=1&price_change_percentage=24h`, g.headers);
+  const d = await getJson(f, `${g.base}/coins/markets?vs_currency=gbp&order=market_cap_desc&per_page=60&page=1&price_change_percentage=24h,7d&sparkline=true`, g.headers);
   return (Array.isArray(d) ? d : []).filter((c) => num(c?.current_price) && num(c?.price_change_percentage_24h) !== null && !isCopy({ name: String(c.name), symbol: String(c.symbol) }))
-    .slice(0, size).map((c) => ({ id: String(c.id), name: String(c.name), symbol: String(c.symbol).toUpperCase(), gbp: c.current_price, change_24h: c.price_change_percentage_24h }));
+    .slice(0, size).map((c) => ({ id: String(c.id), name: String(c.name), symbol: String(c.symbol).toUpperCase(), gbp: c.current_price, change_24h: c.price_change_percentage_24h,
+      change_7d: num(c.price_change_percentage_7d_in_currency), market_cap: num(c.market_cap), spark_usd: thinned(c.sparkline_in_7d?.price) }));
+}
+
+/** Seven days of hourly prices, which CoinGecko always gives in US dollars whatever currency is asked for, cut down to about 56 points, always keeping the newest, so the reply stays small. */
+export function thinned(p: unknown, points = 56): number[] {
+  const all = (Array.isArray(p) ? p : []).filter((n) => typeof n === "number" && Number.isFinite(n) && n > 0) as number[];
+  const step = Math.max(1, Math.ceil(all.length / points));
+  return all.filter((_, i) => (all.length - 1 - i) % step === 0).map((n) => Number(n.toPrecision(6)));
 }
