@@ -258,9 +258,9 @@ async function ideas(a: any, io: MarketsIO) {
 
 async function prices(a: any) {
   const symbols = [...new Set((Array.isArray(a?.symbols) ? a.symbols : []).map(symbolOf).filter(Boolean))].slice(0, 6) as string[]; if (!symbols.length) return { error: "Give share codes such as SHEL.L or MSFT." };
-  const quotes = await Promise.all(symbols.map(quote)), ok = quotes.filter((q): q is Quote => !!q);
+  const quotes = await Promise.all(symbols.map((s) => quote(s))), ok = quotes.filter((q): q is Quote => !!q);
   const extra = [...new Set([...ok.map((q) => marketOf(q.symbol).index), ...ok.filter((q) => q.currency && q.currency !== "GBP").map((q) => `${q.currency}GBP=X`)])];
-  const more = new Map((await Promise.all(extra.map(quote))).filter((q): q is Quote => !!q).map((q) => [q.symbol, q]));
+  const more = new Map((await Promise.all(extra.map((s) => quote(s)))).filter((q): q is Quote => !!q).map((q) => [q.symbol, q]));
   return {
     shares: ok.map((q) => {
       const index = marketOf(q.symbol).index, home = more.get(index), fx = more.get(`${q.currency}GBP=X`), own = performance(q), theirs = home && home.symbol !== q.symbol ? performance(home) : null, gbp = fx ? performance(inSterling(q, fx)) : null;

@@ -84,6 +84,7 @@ async function executeRule(supabase: any, ruleId: string, triggerData: any) {
 
     if (execError) throw execError;
     executionId = execution.id;
+    if (!executionId) throw new Error('Automation execution record has no id');
 
     await logAutomation(supabase, executionId, ruleId, 'info', `Starting execution of ${rule.rule_name}`);
 
