@@ -160,8 +160,8 @@ const get = async (url: string) => { try { const r = await fetch(url, { headers:
 const symbolOf = (v: unknown) => { const s = String(v ?? "").trim().toUpperCase(); return /^[\^]?[A-Z0-9][A-Z0-9.\-=]{0,14}$/.test(s) ? s : null; };
 const marketOf = (symbol: string): Market => { const end = symbol.includes(".") ? symbol.slice(symbol.lastIndexOf(".")) : ""; return (end && Object.values(MARKETS).find((m) => m.suffix.split(" ").includes(end))) || MARKETS.us!; };
 interface Quote extends Series { symbol: string; name: string; currency: string; price: number; exchange: string; date: string }
-async function quote(symbol: string): Promise<Quote | null> {
-  const x = (await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=5y&interval=1wk`))?.chart?.result?.[0], m = x?.meta; if (!isNum(m?.regularMarketPrice)) return null;
+async function quote(symbol: string, range = "5y"): Promise<Quote | null> {
+  const x = (await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1wk`))?.chart?.result?.[0], m = x?.meta; if (!isNum(m?.regularMarketPrice)) return null;
   if (isNum(m.regularMarketTime) && tooOld(new Date(m.regularMarketTime * 1000).toISOString())) return null; // an old price is no price
   const adj = x.indicators?.adjclose?.[0]?.adjclose ?? x.indicators?.quote?.[0]?.close ?? [], t: number[] = [], p: number[] = [];
   (x.timestamp ?? []).forEach((s: number, i: number) => { if (isNum(adj[i]) && adj[i] > 0) { t.push(s); p.push(adj[i]); } });
@@ -178,6 +178,30 @@ const page = (symbol: string) => `https://finance.yahoo.com/quote/${encodeURICom
 const short = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const list = (v: unknown, n: number) => (Array.isArray(v) ? v : []).map((x) => short(x, 300)).filter(Boolean).slice(0, n);
 
+// ───────── What a coin's own past says about the next year ─────────
+const WEEK = 7 * 86_400, FIVE = 5 * 365.25 * 86_400;
+/** Every one-year holding in the record: how often it lost, and a poor, middle and good result. Overlapping years, so not independent. */
+export function yearsHeld(s: Series) {
+  const out: number[] = [];
+  for (let i = 0, j = 0; i < s.p.length; i++) { while (j < s.p.length && s.t[j]! < s.t[i]! + 52 * WEEK) j++; if (j >= s.p.length) break; out.push(s.p[j]! / s.p[i]!); }
+  if (out.length < 52) return null;
+  out.sort((a, b) => a - b); const at = (q: number) => out[Math.round(q * (out.length - 1))]!;
+  return { holdings: out.length, lost_pct: r1((out.filter((x) => x < 1).length / out.length) * 100), poor: at(0.1), middle: at(0.5), good: at(0.9), worst: out[0]! };
+}
+export function outlook(s: Series, amounts: number[]) {
+  const n = s.p.length, end = s.t[n - 1] ?? 0, from = s.t.findIndex((t) => t >= end - FIVE), recent = { t: s.t.slice(from), p: s.p.slice(from) }, all = yearsHeld(s), held = yearsHeld(recent); if (!all || !held) return null;
+  const closing = new Map<number, number>(); s.t.forEach((t, i) => closing.set(new Date(t * 1000).getUTCFullYear(), s.p[i]!));
+  const years = [...closing], by_year = Object.fromEntries(years.slice(1).map(([y, p], i) => [y, r1((p / years[i]![1] - 1) * 100)]));
+  let peak = 0, fall = 0; for (const p of s.p) { peak = Math.max(peak, p); fall = Math.min(fall, p / peak - 1); }
+  const pct = (x: number) => r1((x - 1) * 100), gbp = (x: number) => Math.round(x);
+  return {
+    record_from: new Date(s.t[0]! * 1000).toISOString().slice(0, 10), by_year_pct: by_year, biggest_fall_pct: r1(fall * 100),
+    whole_record: { one_year_holdings_that_lost_pct: all.lost_pct, middle_pct: pct(all.middle) },
+    next_year_range: { from: "one-year holdings in the last five years", lost_pct: held.lost_pct, poor_pct: pct(held.poor), middle_pct: pct(held.middle), good_pct: pct(held.good) },
+    amounts: amounts.map((a) => ({ put_in: a, poor_year: gbp(a * held.poor), middle_year: gbp(a * held.middle), good_year: gbp(a * held.good), if_the_biggest_fall_repeats: gbp(a * (1 + fall)) })),
+  };
+}
+
 // ───────── Tools ─────────
 const str = { type: "string" }, num = { type: "number" }, obj = (properties: Record<string, unknown>, required: string[]) => ({ type: "object", properties, required });
 const FIG = { ...obj({ value: { ...num, description: "As written on the page, e.g. 12.4" }, unit: { type: "string", enum: ["", "k", "m", "bn", "tn"] }, source_url: { type: "string", description: "The page you opened that states it" } }, ["value", "source_url"]) };
@@ -190,8 +214,10 @@ export const MARKET_TOOLS: { name: string; description: string; schema: { type: 
     schema: { type: "object", properties: { symbols: { type: "array", minItems: 1, maxItems: 6, items: str } }, required: ["symbols"] } },
   { name: "value_stock", description: "Values one company from figures on pages you opened: multiples, margins, debt, cash conversion, the growth its price already assumes, and low, middle and high five-year returns. Copy each figure as the page states it. It fetches the share price and exchange rate itself. Leave out what you can't find.",
     schema: { type: "object", properties: { symbol: { type: "string", description: "The home listing, not a US depositary receipt" }, currency: { type: "string", description: "The currency the company reports in, e.g. GBP" }, period: { type: "string", description: "e.g. Year to December 2025" }, ...Object.fromEntries(FIGURES.map((k) => [k, FIG])), years_between: { type: "number", description: "Years from revenue_earlier to revenue" }, share_change_pct_a_year: { type: "number", description: "Yearly change in the number of shares" }, low: CASE, middle: CASE, high: CASE }, required: ["symbol", "currency", "shares", "revenue"] } },
-  { name: "crypto_facts", description: "Live facts for up to five cryptoassets: size, circulating against full supply, trading, falls from the peak, returns against bitcoin, and for protocols the fees and revenue users pay. Give CoinGecko ids (e.g. bitcoin, aave, chainlink) or names.",
+  { name: "crypto_facts", description: "Live facts for up to five cryptoassets: size, circulating against full supply, trading, falls from the peak, returns against bitcoin, and for protocols the fees users pay, what the project keeps and what reaches holders. Give CoinGecko ids (e.g. bitcoin, aave, chainlink) or names.",
     schema: { type: "object", properties: { coins: { type: "array", minItems: 1, maxItems: 5, items: str } }, required: ["coins"] } },
+  { name: "crypto_outlook", description: "History and a range for the next year for up to four coins, in pounds, from their real weekly prices: each calendar year, the biggest fall, how often a one-year holding lost money, and what given amounts could become in a poor, middle and good year. Use it for every finalist, for bitcoin beside them, and whenever amounts are mentioned.",
+    schema: { type: "object", properties: { coins: { type: "array", minItems: 1, maxItems: 4, items: str, description: "CoinGecko ids" }, amounts: { type: "array", maxItems: 5, items: { type: "number", minimum: 1 }, description: "Pounds. Default 1,000, 10,000 and 50,000" } }, required: ["coins"] } },
   { name: "investment_case", description: "Record your conclusion on one stock or coin. Your evidence is checked: strong_candidate is lowered to watch if it isn't there. Use the verdict that comes back.",
     schema: { type: "object", properties: { asset_type: { type: "string", enum: ["stock", "crypto"] }, name: str, code: { type: "string", description: "Share code as used in price_history, or the CoinGecko id" }, verdict: { type: "string", enum: ["strong_candidate", "watch", "avoid"] }, summary: { type: "string", description: "Why, in two sentences" }, reasons: { type: "array", minItems: 1, maxItems: 6, items: obj({ point: str, source_url: str }, ["point", "source_url"]) }, overlooked: { type: "string", description: "What the market may be missing" }, catalysts: { type: "array", maxItems: 5, items: str }, against: { type: "array", maxItems: 6, items: str, description: "The case against, and the risks" }, proves_it_wrong: { type: "array", maxItems: 5, items: str }, critical_source_url: { type: "string", description: "An independent page you opened that argues against it" } }, required: ["asset_type", "name", "code", "verdict", "summary", "reasons", "against", "proves_it_wrong"] } },
 ];
@@ -201,6 +227,7 @@ export const marketLabel = (name: string, a: any): string => {
   if (name === "market_ideas") return a?.asset_type === "crypto" ? "Screened the crypto market" : `Looked for companies: ${(Array.isArray(a?.markets) && a.markets.length ? a.markets : ["uk", "us", "europe"]).map((m: string) => MARKETS[m]?.name ?? m).join(", ")}`;
   if (name === "price_history") return `Checked prices: ${names(a?.symbols)}`;
   if (name === "value_stock") return `Valued ${short(a?.symbol, 20)}`;
+  if (name === "crypto_outlook") return `Worked out history and the range ahead: ${names(a?.coins)}`;
   if (name === "crypto_facts") return `Checked supply, trading and fees: ${names(a?.coins)}`;
   return `Judged the case for ${short(a?.name, 60)}`;
 };
@@ -211,6 +238,7 @@ export async function runMarketTool(name: string, a: any, io: MarketsIO): Promis
     case "price_history": return await prices(a);
     case "value_stock": return await value(a, io);
     case "crypto_facts": return await coins(a);
+    case "crypto_outlook": return await ahead(a);
     case "investment_case": return await judge(a, io);
   }
   return { error: `Unknown tool ${name}` };
@@ -269,6 +297,13 @@ function coinRow(c: any) {
 }
 /** A price that hasn't moved in a year is held to a currency or fund, whatever the coin is called. */
 const pegged = (c: { one_year_pct: number | null; thirty_days_pct: number | null }) => Math.abs(c.one_year_pct ?? 99) < 6 && Math.abs(c.thirty_days_pct ?? 99) < 1;
+/** DefiLlama's own names where they differ from CoinGecko's. Several are added together. */
+const FEE_NAMES: Record<string, string[]> = { "pancakeswap-token": ["pancakeswap"], "jupiter-exchange-solana": ["jupiter"], "pump-fun": ["pump"], binancecoin: ["bsc"], "avalanche-2": ["avalanche"], "lido-dao": ["lido"], near: ["near", "near-intents"], "aerodrome-finance": ["aerodrome"] };
+/** Added up over the last 30 days, in dollars. Null when no record exists, which isn't the same as nothing. */
+async function thirtyDays(id: string, type: string): Promise<number | null> {
+  const all = (await Promise.all((FEE_NAMES[id] ?? [id]).map((n) => get(`https://api.llama.fi/summary/fees/${encodeURIComponent(n)}?dataType=${type}`)))).map((x) => x?.total30d).filter(isNum);
+  return all.length ? all.reduce((n, x) => n + x, 0) : null;
+}
 async function coins(a: any) {
   const wanted = [...new Set((Array.isArray(a?.coins) ? a.coins : []).map((x: unknown) => short(x, 50).toLowerCase()).filter(Boolean))].slice(0, 5) as string[]; if (!wanted.length) return { error: "Name at least one coin." };
   const ids = await Promise.all(wanted.map(async (w) => { const hits = (await get(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(w)}`))?.coins ?? []; return hits.find((h: any) => h.id === w)?.id ?? hits.find((h: any) => String(h.symbol).toLowerCase() === w || String(h.name).toLowerCase() === w)?.id ?? hits[0]?.id ?? w.replace(/[^a-z0-9-]+/g, "-"); }));
@@ -277,14 +312,32 @@ async function coins(a: any) {
   const all = rows.map(coinRow).filter((c): c is NonNullable<typeof c> => !!c), btc = all.find((c) => c.id === "bitcoin"), mine = all.filter((c) => ids.includes(c.id));
   const out = await Promise.all(mine.map(async (c) => {
     // Fees are what users pay; revenue is the part the protocol keeps. Coins that aren't protocols have neither.
-    const [fees, revenue] = await Promise.all(["dailyFees", "dailyRevenue"].map((t) => get(`https://api.llama.fi/summary/fees/${encodeURIComponent(c.id)}?dataType=${t}`)));
-    const yearGbp = (x: any) => (isNum(x?.total30d) && rate ? Math.round(((x.total30d / 30) * 365 * rate.price) / 1e5) / 10 : null), kept = yearGbp(revenue), warnings: string[] = [];
+    const [fees, revenue, holders] = await Promise.all(["dailyFees", "dailyRevenue", "dailyHoldersRevenue"].map((t) => thirtyDays(c.id, t)));
+    const yearGbp = (x: number | null) => (x !== null && rate ? Math.round(((x / 30) * 365 * rate.price) / 1e5) / 10 : null), paid = yearGbp(fees), kept = yearGbp(revenue), received = yearGbp(holders), warnings: string[] = [];
+    if (paid && paid >= 1 && received !== null && received < paid * 0.01) warnings.push("Users pay fees but almost nothing reached holders in the last 30 days. Find out whether payments were paused or never existed.");
     if (c.supply_released_pct !== null && c.supply_released_pct < 60) warnings.push("A large share of the supply is still to be released, which can weigh on the price. Find the release dates.");
     if ((c.traded_daily_pct ?? 0) < 1) warnings.push("Little is traded, so selling could be hard.");
     if (c.size_gbp_m < 100) warnings.push("It is small and easily moved by a few holders.");
-    return { ...c, against_bitcoin_one_year_pct: btc && c.id !== "bitcoin" && isNum(c.one_year_pct) && isNum(btc.one_year_pct) ? r1(((1 + c.one_year_pct / 100) / (1 + btc.one_year_pct / 100) - 1) * 100) : null, fees_gbp_m_a_year: yearGbp(fees), revenue_kept_gbp_m_a_year: kept, size_to_revenue: kept && kept > 0 ? r1(c.size_gbp_m / kept) : null, ...(warnings.length ? { warnings } : {}), sources: [`https://www.coingecko.com/en/coins/${c.id}`, ...(fees ? [`https://defillama.com/protocol/${c.id}`] : [])] };
+    return { ...c, against_bitcoin_one_year_pct: btc && c.id !== "bitcoin" && isNum(c.one_year_pct) && isNum(btc.one_year_pct) ? r1(((1 + c.one_year_pct / 100) / (1 + btc.one_year_pct / 100) - 1) * 100) : null, fees_gbp_m_a_year: paid, revenue_kept_gbp_m_a_year: kept, reaches_holders_gbp_m_a_year: received, reaches_holders_pct_of_size: received !== null && c.size_gbp_m > 0 ? r1((received / c.size_gbp_m) * 100) : null, size_to_revenue: kept && kept > 0 ? r1(c.size_gbp_m / kept) : null, ...(warnings.length ? { warnings } : {}), sources: [`https://www.coingecko.com/en/coins/${c.id}`, ...(fees !== null ? (FEE_NAMES[c.id] ?? [c.id]).map((n) => `https://defillama.com/protocol/${n}`) : [])] };
   }));
-  return { coins: out, ...(out.length < wanted.length ? { note: "Some weren't found. Check the CoinGecko id." } : {}), how: "Fees and revenue are the last 30 days scaled to a year, and are blank where none are reported. Confirm you have the right coin: names are often copied." };
+  return { coins: out, ...(out.length < wanted.length ? { note: "Some weren't found. Check the CoinGecko id." } : {}), how: "Fees and revenue are the last 30 days scaled to a year, and are blank where none are reported. What reaches holders is mostly coins bought back or destroyed, before counting new coins issued, so compare it with new supply. Confirm you have the right coin: names are often copied." };
+}
+
+/** Yahoo's code where the plain ticker belongs to another coin. Any other code must match CoinGecko's price before it is used. */
+const YAHOO: Record<string, string> = { uniswap: "UNI7083", sky: "SKY33038" };
+async function ahead(a: any) {
+  const ids = [...new Set((Array.isArray(a?.coins) ? a.coins : []).map((x: unknown) => short(x, 50).toLowerCase()).filter((x: string) => /^[a-z0-9-]+$/.test(x)))].slice(0, 4) as string[]; if (!ids.length) return { error: "Give CoinGecko ids. Look them up with crypto_facts first." };
+  const given = (Array.isArray(a?.amounts) ? a.amounts : []).filter((x: unknown) => isNum(x) && x > 0 && x < 1e8).slice(0, 5) as number[], amounts = given.length ? given : [1000, 10_000, 50_000];
+  const rows = await get(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=gbp&ids=${ids.join(",")}`); if (!Array.isArray(rows)) return { error: "The coin data service didn't answer. Try once more, then say it is unavailable." };
+  const coins = await Promise.all(ids.map(async (id) => {
+    const c = rows.find((r: any) => r?.id === id); if (!c || !isNum(c.current_price)) return { id, error: "Not found. Check the CoinGecko id." };
+    // Some coins are only quoted in dollars: those are turned into pounds at each week's rate.
+    const name = YAHOO[id] ?? String(c.symbol).toUpperCase(); let code = `${name}-GBP`, q = await quote(code, "10y"), rate = 1;
+    if (!q) { code = `${name}-USD`; const [usd, fx] = await Promise.all([quote(code, "10y"), quote("USDGBP=X", "10y")]); if (usd && fx) { q = { ...usd, ...inSterling(usd, fx) }; rate = fx.price; } }
+    const out = q && Math.abs((q.price * rate) / c.current_price - 1) < 0.1 ? outlook(q, amounts) : null;
+    return out ? { id, price_gbp: c.current_price, date: q!.date, ...out, source: page(code) } : { id, error: "No price record that matches this coin, or too short a one to judge. Say its history couldn't be checked." };
+  }));
+  return { coins, how: "A range from the past, not a forecast. Four in five one-year holdings of the last five years ended between the poor and good figures; the rest were worse or better. The periods overlap and cover few market cycles, and early gains came when coins were far smaller. Leaves out dealing costs and tax. Say all of this in plain words when you use it." };
 }
 
 async function judge(a: any, io: MarketsIO) {

@@ -951,8 +951,8 @@ serve(async (req) => {
       "South Asia (India Pakistan Bangladesh)",
       "Greater China (China Taiwan)",
     ];
-    // Our clients are UK buyers, so watches, bags and cards are looked for in the UK.
-    const effectiveRegion = region || (FOCUS_SCAN[effectiveCategory] ? "United Kingdom" : "") || GLOBAL_REGIONS[Math.floor(Date.now() / 3600000) % GLOBAL_REGIONS.length];
+    // Our clients are UK buyers, so watches, bags and cards are looked for in the UK. Cryptoassets have no home market.
+    const effectiveRegion = region || (effectiveCategory === "crypto" ? "worldwide" : FOCUS_SCAN[effectiveCategory] ? "United Kingdom" : "") || GLOBAL_REGIONS[Math.floor(Date.now() / 3600000) % GLOBAL_REGIONS.length];
 
     const regionalize = (q: string) => `${q} ${effectiveRegion}`;
     // Live Deal Alert categories search for specific public listings first

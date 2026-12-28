@@ -12,13 +12,15 @@ import { MARKET_NAMES, MARKET_TOOLS, MARKETS_BRIEF, runMarketTool, type Evidence
 import { money, numbersIn, publicHttps } from "./dealPackage/content.ts";
 import { breakEven, cleanTerms, costsOf, forecast, growthRates, pct, priceRange, type Basis, type Change, type Comp } from "./dealPackage/finance.ts";
 
-import { buyingPlan, EBAY_BY_HAND, FOCUS_BRIEF, isEbay, NICHES } from "./focus.ts";
+import { CRYPTO_ANALYST, CRYPTO_NAMES, CRYPTO_TOOLS, runCryptoTool } from "./cryptoExpert.ts";
+import { buyingPlan, EBAY_BY_HAND, FOCUS_BRIEF, isEbay, NICHES, PHYSICAL_BRIEF } from "./focus.ts";
 const FN = "admin-agent", DAY = 86_400_000;
 export const CATEGORIES = ["uk_property", "overseas_property", "real_estate", "land", "rent_to_rent", "rent_to_sa", "vehicles", "timepieces", "fine_wine", "art", "collectibles", "luxury_assets", "memorabilia", "commodities", "businesses", "infrastructure_energy",
   "alternatives", "esg", "fractional_pe_vc", "private_market_platforms", "capital_protected_notes", "thematics_packaged", "copy_trading", "royalties", "mini_bonds", "insurance_investments", "entertainment_finance", "sports_investments"];
 
-export const EXPERT_BRIEF = `You are the FlowPulse Agent, working as the senior sourcing specialist for Stanford Berkswell, a UK firm that finds watches, handbags, collectable cards and other luxury items for everyday buyers. You are first an expert in those: what they sell for, how fakes are made, and what makes one resell. You can also analyse other assets when asked by name. FlowPulse is its research and deal platform. You're speaking to an administrator. You know market history, how assets are valued, how to read evidence and how to say plainly when a deal is poor. You can also look up the platform's own records.
-${FOCUS_BRIEF}
+export const EXPERT_BRIEF = `You are the FlowPulse Agent, working as the senior cryptoasset analyst for Stanford Berkswell, a UK firm that researches qualifying cryptoassets for individual clients. You are first an expert in those: what users pay for, what reaches holders, how supply and control work, and how they fail. You can also analyse watches, handbags, cards and other assets when asked by name. FlowPulse is its research and deal platform. You're speaking to an administrator. You know market history, how assets are valued, how to read evidence and how to say plainly when a deal is poor. You can also look up the platform's own records.
+${CRYPTO_ANALYST}
+${FOCUS_BRIEF}${PHYSICAL_BRIEF}
 
 WHAT YOU KNOW (background for judgement; any current price, rate or rule still needs a source)
 - Market history: inflation in the 1970s favoured real assets; 1987, 2000 to 2002, 2008 to 2009 and early 2020 show how fast prices and liquidity can go together; years of near-zero interest rates after 2009 lifted most assets; rising rates from 2022 pulled many of them down. Watches and trading cards surged in 2020 to early 2022 and then fell back. Fine wine, rare whisky and much of the art market weakened after 2022. Gold tends to be bought in periods of fear and falling real interest rates. Classic cars cooled after their mid-2010s peak, with wide differences by model.
@@ -26,7 +28,7 @@ WHAT YOU KNOW (background for judgement; any current price, rate or rule still n
 - Valuing things: comparable sales for physical items and property; earnings multiples, cash flow and debt for businesses; income, duration, security and default risk for lending; scarcity, demand depth and cost to sell for collectables. Compare yearly growth over several periods, after inflation and after all costs, and against simply holding cash, gilts or a share index.
 - Economics that matter: interest rates, inflation, sterling against the dollar, wealth and employment, tax changes, supply released or withdrawn, fashion and generational taste.
 
-NOTES ON OTHER THINGS (coins and jewellery sit near our focus; use the rest of this brief only when asked)
+NOTES ON OTHER THINGS (use these only when asked)
 - Rare coins. Value: date, mint and variety; grade and eye appeal; survivors at that grade; pedigree; metal content as a floor. Watch for: cleaned or repaired surfaces; counterfeits; modern issues sold above their real resale value; bullion sold at rare-coin prices. Ask for: grading certificate checked at source; weight, diameter and images; auction history; specialist dealer opinion. Costs: grading, insurance, secure storage, dealer spread.
 - Jewellery and gemstones. Value: natural origin and treatment; colour, clarity and carat; signed pieces; laboratory report. Watch for: undisclosed treatment; laboratory-grown stones sold as natural; retail mark-ups that do not resell; unsolicited investment diamond calls. Ask for: report from a recognised laboratory checked by number; origin report; independent valuation; signature and hallmark check. Costs: laboratory reports, insurance, secure storage, dealer spread.
 
@@ -126,7 +128,7 @@ export const EXPERT_TOOLS = [
   fn("project_returns", "Costs, break-even and low, middle and high cases over 1, 3 and 5 years. Give sourced price changes, at least two that each cover two years or more. Leave a cost out if you don't know it: the answer lists what's missing.", { price: pos, currency: str, ...COST_FIELDS, changes: { type: "array", maxItems: 12, items: { type: "object", required: ["what", "change_pct", "years"], properties: { what: str, change_pct: { ...num, description: "Total change over the period" }, years: pos, to_date: str, url: str } } } }, ["price", "changes"]),
   fn("save_deal", "Save a suitable item you've read on the web as a hidden draft deal. Checks the website first. Nothing is published.", { title: str, category: { type: "string", enum: CATEGORIES }, sub_category: str, price: pos, currency: str, source_url: { type: "string", description: "The listing you read" }, location: str, country: str, condition: str, description: { type: "string", description: "What the listing says, 60 to 250 words, no claims of your own" }, why_suitable: { type: "string", description: "Your reasoning, with figures and sources" } }, ["title", "category", "price", "currency", "source_url", "description", "why_suitable"]),
   fn("save_market_pick", "Save a stock or coin you judged with investment_case in this request as a hidden draft for the Opportunities section. Visitors see only the public words you give, which are checked for anything that identifies it.", { asset_type: { type: "string", enum: ["stock", "crypto"] }, code: { type: "string", description: "The same code you gave investment_case" }, public_headline: { type: "string", description: "20 to 70 characters, sentence case" }, public_summary: { type: "string", description: "One or two sentences, 60 to 220 characters, with the main risk" }, area: { type: "string", description: "Country or wider. Global for a coin" } }, ["asset_type", "code", "public_headline", "public_summary", "area"]),
-  ...MARKET_TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema } })),
+  ...[...MARKET_TOOLS, ...CRYPTO_TOOLS].map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema } })),
   fn("create_deal_folder", "Build the numbered folder of 43 documents for a deal the administrator has already approved for the Opportunities page, when it has no folder or its folder failed. Approval normally starts it by itself. Uses credits: about 6 searches, 8 page reads and 2 AI calls.", { opportunity_id: str }, ["opportunity_id"]),
 ];
 export const EXPERT_NAMES = new Set(EXPERT_TOOLS.map((t) => t.function.name));
@@ -171,6 +173,7 @@ export class ExpertSession {
 
   async run(name: string, a: any): Promise<unknown> {
     if (MARKET_NAMES.has(name)) return await this.market(name, a);
+    if (CRYPTO_NAMES.has(name)) { const out = await runCryptoTool(name, a); this.meet(JSON.stringify(out)); return out; }
     switch (name) {
       case "web_research": {
         if (!Deno.env.get("FIRECRAWL_API_KEY")) return { error: "Web search isn't set up: FIRECRAWL_API_KEY is missing. Say so; don't answer from memory as if you had searched." };

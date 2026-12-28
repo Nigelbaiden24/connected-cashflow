@@ -10,7 +10,10 @@ export type Ruling = "back" | "fix" | "decline";
 export type Result = "pass" | "concern" | "fail";
 export interface Test { key: string; name: string; result: Result; detail: string }
 export interface CheckedComp { item: string; price: number; currency: string; gbp: number; date: string; basis: Basis; url: string; status: "confirmed" | "not on the page" | "not read" }
+/** What was looked up live about a coin. It takes the place of comparable sales, which a coin doesn't have. */
+export interface CoinFacts { id: string; live: number; size_m: number; released_pct: number | null; traded_pct: number | null; fees_m: number | null; holders_m: number | null; holders_pct: number | null; lost_pct: number | null; btc_lost_pct: number | null; fall_pct: number | null; exit: "easy" | "costly" | "not possible" | "not checked"; losses: string[] | null; flags: string[] }
 export interface Facts {
+  coin?: CoinFacts | null;
   title: string; category: string; price: number; estimated: boolean; financial: boolean; seller: string | undefined;
   listing: "price seen" | "price not seen" | "not read" | "may be sold"; comps: CheckedComp[];
   agent: { verdict: string; mid: number | null; flags: string[] } | null;
@@ -54,7 +57,28 @@ export function figures(f: Facts, target = 7, now = Date.now()): Figures {
   return out;
 }
 
+/** A coin's tests. None of them can clear it for clients: that needs a solicitor or an approver, so its best ruling is "fix". */
+function coinTests(f: Facts): Test[] {
+  const out: Test[] = [], put = (key: string, name: string, result: Result, detail: string) => out.push({ key, name, result, detail }), c = f.coin;
+  put("rules", "Cleared to show a client", "concern", "Offering or naming a coin to the public needs approval by an FCA-authorised firm or an exemption. No clearance is recorded here.");
+  put("fca", "No FCA warning", "concern", "The FCA's warning list has to be opened by hand. Search the coin and the company behind it.");
+  if (!c) { put("coin", "Live facts", "fail", "The coin couldn't be identified or its data didn't answer, so nothing about it is confirmed."); return out; }
+  const gap = f.price > 0 ? c.live / f.price - 1 : 1;
+  put("listing", "The price is current", Math.abs(gap) <= 0.1 ? "pass" : "concern", f.price > 0 ? `It has moved ${pct(Math.abs(gap))} since it was saved.` : "No price was saved.");
+  put("size", "Large enough and traded", c.size_m >= 500 && (c.traded_pct ?? 0) >= 1 ? "pass" : c.size_m < 50 ? "fail" : "concern", `Total size ${G(c.size_m)}m, ${c.traded_pct === null ? "and no trading figure" : `with ${c.traded_pct}% of it traded a day`}.`);
+  put("exit", "Could be sold", c.exit === "easy" ? "pass" : c.exit === "not possible" ? "fail" : "concern", { easy: "£50,000 could be sold for under 1% off, even with half the buyers gone.", costly: "Selling £50,000 with half the buyers gone would cost more than 1%, or run out of buyers.", "not possible": "No matching market was found on the two exchanges checked.", "not checked": "The order books didn't answer." }[c.exit]);
+  put("supply", "Little supply still to come", c.released_pct === null ? "concern" : c.released_pct >= 80 ? "pass" : c.released_pct < 30 ? "fail" : "concern", c.released_pct === null ? "The full supply isn't known." : `${c.released_pct}% of the full supply is out. The rest can weigh on the price.`);
+  if (c.id !== "bitcoin") put("holders", "Income reaches holders", (c.holders_pct ?? 0) >= 2 ? "pass" : "concern", c.holders_m === null ? "No income to holders is recorded." : `About £${c.holders_m}m a year at the last month's rate, ${c.holders_pct ?? 0}% of its size, before new supply${c.fees_m ? `. Users pay £${c.fees_m}m` : ""}.`);
+  put("history", "A year's holding has usually paid", c.lost_pct === null ? "concern" : c.lost_pct <= 40 ? "pass" : "concern", c.lost_pct === null ? "Its history couldn't be checked." : `${c.lost_pct}% of one-year holdings in five years lost money${c.btc_lost_pct !== null && c.id !== "bitcoin" ? `, against ${c.btc_lost_pct}% for bitcoin` : ""}. Its biggest fall was ${Math.abs(c.fall_pct ?? 0)}%.`);
+  put("losses", "No known hack or loss", c.losses === null ? "concern" : c.losses.length ? "concern" : "pass", c.losses === null ? "The list didn't answer." : c.losses.length ? `On record: ${c.losses.join("; ")}.` : "None is listed under its name. Losses that began elsewhere can be missed.");
+  if (c.flags.length) put("contract", "Contract controls", c.flags.some((x) => /unable to sell|hidden owner|change balances/.test(x)) ? "fail" : "concern", c.flags.join(" "));
+  if (!f.agent) put("assessed", "The agent's own verdict", "concern", "The investment agent hasn't recorded a verdict on it.");
+  else if (f.agent.flags.length) put("flags", "No red flags", "concern", `The agent raised ${f.agent.flags.length}: ${f.agent.flags.join("; ").slice(0, 300)}`);
+  return out;
+}
+
 export function testsOf(f: Facts, g: Figures, now = Date.now()): Test[] {
+  if (f.coin !== undefined) return coinTests(f);
   const out: Test[] = [], put = (key: string, name: string, result: Result, detail: string) => out.push({ key, name, result, detail }), good = f.comps.filter((c) => c.status === "confirmed"), sold = good.filter(sale);
   put("listing", "The listing is live at this price", f.listing === "price seen" ? "pass" : f.listing === "may be sold" ? "fail" : "concern", { "price seen": "The listing was opened again and shows this price.", "price not seen": "The listing opened, but this price wasn't on it.", "not read": "The listing couldn't be opened, so its price and availability are unchecked.", "may be sold": "The listing now says it's sold or unavailable." }[f.listing]);
   put("evidence", "Enough real sales", sold.length >= 3 ? "pass" : sold.length ? "concern" : "fail", `${sold.length} completed ${sold.length === 1 ? "sale was" : "sales were"} found again on the page given${g.dropped ? `. ${g.dropped} of the agent's prices couldn't be confirmed and ${g.dropped === 1 ? "isn't" : "aren't"} counted` : ""}. Three are needed.`);
@@ -88,6 +112,12 @@ export const stricter = (a: Ruling, b: Ruling): Ruling => (RANK[a] >= RANK[b] ? 
 export interface Decision { ruling: Ruling; limits: string[]; confidence: "High" | "Medium" | "Low"; offer: number | null; lowered_by_cio: boolean }
 /** The most favourable ruling the evidence allows, then the CIO's own if that is stricter. */
 export function decide(f: Facts, g: Figures, tests: Test[], c: Challenge | null, own: unknown): Decision {
+  if (f.coin !== undefined) {
+    const stop = [...tests.filter((t) => t.result === "fail").map((t) => t.detail), ...(c?.faults.filter((x) => x.level === "fatal").map((x) => x.what) ?? [])];
+    const hold = ["It needs regulatory clearance before any client sees it.", ...tests.filter((t) => t.result === "concern" && t.key !== "rules").map((t) => t.detail), ...(c ? c.faults.filter((x) => x.level === "serious").map((x) => x.what) : ["The independent challenge couldn't be completed."])];
+    const allowed: Ruling = stop.length ? "decline" : "fix", ruling = own === "decline" ? "decline" : allowed;
+    return { ruling, limits: [...stop, ...hold], confidence: c && f.coin && f.coin.lost_pct !== null && f.coin.losses && f.coin.exit !== "not checked" ? "Medium" : "Low", offer: null, lowered_by_cio: ruling !== allowed };
+  }
   const is = (k: string, r: Result) => tests.some((t) => t.key === k && t.result === r), stop: string[] = [], hold: string[] = [], serious = c?.faults.filter((x) => x.level === "serious") ?? [], fatal = c?.faults.filter((x) => x.level === "fatal") ?? [];
   let offer: number | null = null;
   for (const x of fatal) stop.push(x.what);
