@@ -243,3 +243,6 @@ verify_jwt = false
 
 [functions.opportunity-anonymise]
 verify_jwt = false
+
+[functions.cio-review]
+verify_jwt = false

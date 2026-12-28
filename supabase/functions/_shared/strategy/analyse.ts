@@ -18,20 +18,20 @@ export interface Analysis extends Result {
 }
 
 // ── Web and AI ──
-async function firecrawl(fn: string, path: string, body: unknown, ms: number): Promise<any | null> {
+async function firecrawl(fn: string, path: string, body: unknown, ms: number, fresh = false): Promise<any | null> {
   const key = Deno.env.get("FIRECRAWL_API_KEY"); if (!key) throw new PricingPaused("Web reading isn't set up: FIRECRAWL_API_KEY is missing.");
   let r: Response;
-  try { r = await meteredFetch(fn, `https://api.firecrawl.dev/v1/${path}`, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(ms), body: JSON.stringify(body) }); } catch { return null; }
+  try { r = await meteredFetch(fn, `https://api.firecrawl.dev/v1/${path}`, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(ms), body: JSON.stringify(body) }, fresh ? { noCache: true } : {}); } catch { return null; }
   if (r.status === 402 || r.status === 429) throw new PricingPaused("Today's web reading limit or credits have run out.");
   return r.ok ? await r.json().catch(() => null) : null;
 }
-async function read(fn: string, url: string, title: string, listing: boolean): Promise<SourcePage | null> {
+export async function read(fn: string, url: string, title: string, listing: boolean, fresh = false): Promise<SourcePage | null> {
   const u = new URL(url), robots = await getText(`${u.origin}/robots.txt`, 200_000, 5_000);
   if (robots && !robotsAllows(robots.text, u.pathname + u.search)) return null;
-  const md = (await firecrawl(fn, "scrape", { url, formats: ["markdown"], onlyMainContent: true }, 25_000))?.data?.markdown;
+  const md = (await firecrawl(fn, "scrape", { url, formats: ["markdown"], onlyMainContent: true }, 25_000, fresh))?.data?.markdown;
   return typeof md === "string" && md.length > 80 ? { title, url, listing, text: md.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\]\([^)]*\)/g, "]").replace(/\n{3,}/g, "\n\n").slice(0, 9_000) } : null;
 }
-async function ask(fn: string, model: string, messages: unknown, tool: any): Promise<any | null> {
+export async function ask(fn: string, model: string, messages: unknown, tool: any): Promise<any | null> {
   const key = Deno.env.get("LOVABLE_API_KEY"); if (!key) throw new PricingPaused("AI isn't set up: LOVABLE_API_KEY is missing.");
   let r: Response;
   try { r = await meteredFetch(fn, "https://ai.gateway.lovable.dev/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(75_000), body: JSON.stringify({ model, messages, tools: [tool], tool_choice: { type: "function", function: { name: tool.function.name } } }) }); } catch { return null; }
