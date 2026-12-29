@@ -4060,6 +4060,555 @@ export type Database = {
           },
         ]
       }
+      crypto_alert_deliveries: {
+        Row: {
+          alert_id: string
+          at: string
+          error: string | null
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          alert_id: string
+          at?: string
+          error?: string | null
+          status: string
+          user_id: string
+        }
+        Update: {
+          alert_id?: string
+          at?: string
+          error?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crypto_alert_deliveries_alert_id_fkey"
+            columns: ["alert_id"]
+            isOneToOne: false
+            referencedRelation: "crypto_alerts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crypto_alert_preferences: {
+        Row: {
+          kinds: string[]
+          max_per_day: number
+          min_move_pct: number
+          min_severity: number
+          push: boolean
+          quiet_from: string | null
+          quiet_to: string | null
+          timezone: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          kinds?: string[]
+          max_per_day?: number
+          min_move_pct?: number
+          min_severity?: number
+          push?: boolean
+          quiet_from?: string | null
+          quiet_to?: string | null
+          timezone?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          kinds?: string[]
+          max_per_day?: number
+          min_move_pct?: number
+          min_severity?: number
+          push?: boolean
+          quiet_from?: string | null
+          quiet_to?: string | null
+          timezone?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      crypto_alert_rules: {
+        Row: {
+          cooldown_minutes: number
+          description: string
+          enabled: boolean
+          id: string
+          kind: string
+          name: string
+          position: number
+          severity: number
+          threshold: number | null
+          updated_at: string
+          window_minutes: number
+        }
+        ComputedFields: never
+        Insert: {
+          cooldown_minutes: number
+          description: string
+          enabled?: boolean
+          id: string
+          kind: string
+          name: string
+          position?: number
+          severity: number
+          threshold?: number | null
+          updated_at?: string
+          window_minutes: number
+        }
+        Update: {
+          cooldown_minutes?: number
+          description?: string
+          enabled?: boolean
+          id?: string
+          kind?: string
+          name?: string
+          position?: number
+          severity?: number
+          threshold?: number | null
+          updated_at?: string
+          window_minutes?: number
+        }
+        Relationships: []
+      }
+      crypto_alerts: {
+        Row: {
+          asset_id: string
+          body: string
+          checked_with: string | null
+          created_at: string
+          direction: string
+          escalates: string | null
+          facts: NonNullable<Json>
+          families: NonNullable<Json>
+          gbp: number | null
+          hidden: boolean
+          hidden_at: string | null
+          hidden_by: string | null
+          hidden_reason: string | null
+          id: string
+          kind: string
+          level: string
+          provider: string
+          quality: string
+          retrieved_at: string
+          rule_id: string
+          severity: number
+          source_at: string
+          title: string
+          unknown: string
+          usd: number
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          body: string
+          checked_with?: string | null
+          created_at?: string
+          direction: string
+          escalates?: string | null
+          facts: NonNullable<Json>
+          families: NonNullable<Json>
+          gbp?: number | null
+          hidden?: boolean
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
+          id?: string
+          kind: string
+          level?: string
+          provider: string
+          quality: string
+          retrieved_at: string
+          rule_id: string
+          severity: number
+          source_at: string
+          title: string
+          unknown: string
+          usd: number
+        }
+        Update: {
+          asset_id?: string
+          body?: string
+          checked_with?: string | null
+          created_at?: string
+          direction?: string
+          escalates?: string | null
+          facts?: NonNullable<Json>
+          families?: NonNullable<Json>
+          gbp?: number | null
+          hidden?: boolean
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
+          id?: string
+          kind?: string
+          level?: string
+          provider?: string
+          quality?: string
+          retrieved_at?: string
+          rule_id?: string
+          severity?: number
+          source_at?: string
+          title?: string
+          unknown?: string
+          usd?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crypto_alerts_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "crypto_assets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crypto_alerts_escalates_fkey"
+            columns: ["escalates"]
+            isOneToOne: false
+            referencedRelation: "crypto_alerts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crypto_assets: {
+        Row: {
+          average_volume: number | null
+          cmc_id: number | null
+          coingecko_id: string
+          enabled: boolean
+          history_at: string | null
+          id: string
+          name: string
+          position: number
+          symbol: string
+        }
+        ComputedFields: never
+        Insert: {
+          average_volume?: number | null
+          cmc_id?: number | null
+          coingecko_id: string
+          enabled?: boolean
+          history_at?: string | null
+          id: string
+          name: string
+          position?: number
+          symbol: string
+        }
+        Update: {
+          average_volume?: number | null
+          cmc_id?: number | null
+          coingecko_id?: string
+          enabled?: boolean
+          history_at?: string | null
+          id?: string
+          name?: string
+          position?: number
+          symbol?: string
+        }
+        Relationships: []
+      }
+      crypto_engine: {
+        Row: {
+          conflict_pct: number
+          id: boolean
+          jump_pct: number
+          last_error: string | null
+          last_ok_at: string | null
+          last_run_at: string | null
+          max_age_seconds: number
+          push_enabled: boolean
+          running_since: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          conflict_pct?: number
+          id?: boolean
+          jump_pct?: number
+          last_error?: string | null
+          last_ok_at?: string | null
+          last_run_at?: string | null
+          max_age_seconds?: number
+          push_enabled?: boolean
+          running_since?: string | null
+        }
+        Update: {
+          conflict_pct?: number
+          id?: boolean
+          jump_pct?: number
+          last_error?: string | null
+          last_ok_at?: string | null
+          last_run_at?: string | null
+          max_age_seconds?: number
+          push_enabled?: boolean
+          running_since?: string | null
+        }
+        Relationships: []
+      }
+      crypto_engine_key: {
+        Row: {
+          id: boolean
+          key: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          key?: string
+        }
+        Update: {
+          id?: boolean
+          key?: string
+        }
+        Relationships: []
+      }
+      crypto_feed_problems: {
+        Row: {
+          asset_id: string | null
+          at: string
+          detail: string | null
+          id: number
+          problem: string
+          provider: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id?: string | null
+          at?: string
+          detail?: string | null
+          id?: never
+          problem: string
+          provider?: string | null
+        }
+        Update: {
+          asset_id?: string | null
+          at?: string
+          detail?: string | null
+          id?: never
+          problem?: string
+          provider?: string | null
+        }
+        Relationships: []
+      }
+      crypto_latest: {
+        Row: {
+          asset_id: string
+          change_1h: number | null
+          change_24h: number | null
+          change_6h: number | null
+          checked_at: string
+          gbp: number | null
+          market_cap: number | null
+          provider: string | null
+          quality: string
+          retrieved_at: string | null
+          source_at: string | null
+          usd: number | null
+          volume_24h: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          change_1h?: number | null
+          change_24h?: number | null
+          change_6h?: number | null
+          checked_at?: string
+          gbp?: number | null
+          market_cap?: number | null
+          provider?: string | null
+          quality: string
+          retrieved_at?: string | null
+          source_at?: string | null
+          usd?: number | null
+          volume_24h?: number | null
+        }
+        Update: {
+          asset_id?: string
+          change_1h?: number | null
+          change_24h?: number | null
+          change_6h?: number | null
+          checked_at?: string
+          gbp?: number | null
+          market_cap?: number | null
+          provider?: string | null
+          quality?: string
+          retrieved_at?: string | null
+          source_at?: string | null
+          usd?: number | null
+          volume_24h?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crypto_latest_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: true
+            referencedRelation: "crypto_assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crypto_ranges: {
+        Row: {
+          asset_id: string
+          fetched_at: string
+          high: number
+          low: number
+          provider: string
+          window_minutes: number
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          fetched_at: string
+          high: number
+          low: number
+          provider: string
+          window_minutes: number
+        }
+        Update: {
+          asset_id?: string
+          fetched_at?: string
+          high?: number
+          low?: number
+          provider?: string
+          window_minutes?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crypto_ranges_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "crypto_assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crypto_settings_log: {
+        Row: {
+          after: Json | null
+          at: string
+          before: Json | null
+          by_user: string | null
+          id: number
+          item: string
+        }
+        ComputedFields: never
+        Insert: {
+          after?: Json | null
+          at?: string
+          before?: Json | null
+          by_user?: string | null
+          id?: never
+          item: string
+        }
+        Update: {
+          after?: Json | null
+          at?: string
+          before?: Json | null
+          by_user?: string | null
+          id?: never
+          item?: string
+        }
+        Relationships: []
+      }
+      crypto_ticker: {
+        Row: {
+          coins: NonNullable<Json>
+          fetched_at: string | null
+          id: boolean
+          trying_since: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          coins?: NonNullable<Json>
+          fetched_at?: string | null
+          id?: boolean
+          trying_since?: string | null
+        }
+        Update: {
+          coins?: NonNullable<Json>
+          fetched_at?: string | null
+          id?: boolean
+          trying_since?: string | null
+        }
+        Relationships: []
+      }
+      crypto_ticks: {
+        Row: {
+          asset_id: string
+          gbp: number | null
+          market_cap: number | null
+          provider: string
+          quality: string
+          retrieved_at: string
+          source_at: string
+          usd: number
+          volume_24h: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          gbp?: number | null
+          market_cap?: number | null
+          provider: string
+          quality: string
+          retrieved_at?: string
+          source_at: string
+          usd: number
+          volume_24h?: number | null
+        }
+        Update: {
+          asset_id?: string
+          gbp?: number | null
+          market_cap?: number | null
+          provider?: string
+          quality?: string
+          retrieved_at?: string
+          source_at?: string
+          usd?: number
+          volume_24h?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crypto_ticks_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "crypto_assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crypto_watchlist: {
+        Row: {
+          asset_id: string
+          created_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          created_at?: string
+          user_id?: string
+        }
+        Update: {
+          asset_id?: string
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crypto_watchlist_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "crypto_assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cyber_risk_assessments: {
         Row: {
           assessment_name: string
@@ -8821,7 +9370,7 @@ export type Database = {
           report_id: string
           status: string
           stripe_session_id: string
-          user_id: string
+          user_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -8836,7 +9385,7 @@ export type Database = {
           report_id: string
           status?: string
           stripe_session_id: string
-          user_id: string
+          user_id?: string | null
         }
         Update: {
           access_agreed_at?: string
@@ -8850,7 +9399,7 @@ export type Database = {
           report_id?: string
           status?: string
           stripe_session_id?: string
-          user_id?: string
+          user_id?: string | null
         }
         Relationships: [
           {
@@ -11229,6 +11778,25 @@ export type Database = {
         Args: { _permission: string; _user_id: string }
         Returns: boolean
       }
+      crypto_alerts_running: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      crypto_engine_claim: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      crypto_recent_ticks: { Args: { _asset: string }; Returns: Json }
+      crypto_series: {
+        Args: { _asset: string; _hours?: number }
+        Returns: Json
+      }
+      crypto_ticker_claim: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      crypto_watchers: { Args: { _asset: string }; Returns: Json }
+      erase_member: { Args: { _uid: string }; Returns: Json }
       get_calendar_token: {
         Args: { _provider: string; _token_type: string; _user_id: string }
         Returns: string
@@ -11257,6 +11825,10 @@ export type Database = {
         Args: { _role: string; _user_id: string }
         Returns: boolean
       }
+      hide_crypto_alert: {
+        Args: { _hidden: boolean; _id: string; _reason?: string }
+        Returns: undefined
+      }
       increment_learning_content_views: {
         Args: { content_id: string }
         Returns: undefined
@@ -11272,6 +11844,13 @@ export type Database = {
         Returns: boolean
       }
       is_payroll_admin: { Args: { _user_id: string }; Returns: boolean }
+      member_files: {
+        Args: { _uid: string }
+        Returns: {
+          bucket: string
+          name: string
+        }[]
+      }
       owns_automation_rule: {
         Args: { _rule_id: string; _user_id: string }
         Returns: boolean
@@ -11351,6 +11930,7 @@ export type Database = {
         Args: { _feedback?: string; _id: string; _rating: number }
         Returns: boolean
       }
+      set_crypto_alerts: { Args: { _on: boolean }; Returns: boolean }
       store_calendar_token: {
         Args: {
           _access_token: string
