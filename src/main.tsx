@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import type { ComponentType } from "react";
 import "./index.css";
+import { Capacitor } from "@capacitor/core";
 import { initNativeApp } from "./lib/native";
 import { isAppMode, isInstalledWebApp, restorePath } from "./app/mode";
 import { listenForInstall } from "./app/install";
@@ -28,6 +29,11 @@ if (isPreviewHost || isInIframe) {
 void window.caches?.delete("supabase-api-cache").catch(() => undefined);
 
 if (isInstalledWebApp) document.documentElement.classList.add("pwa-standalone");
+// An iPhone only reports the space its clock and camera take up when the page asks for the whole screen. The phone build leaves this out for Android, which adds the space itself.
+if (Capacitor.getPlatform() === "ios") {
+  const view = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (view && !view.content.includes("viewport-fit")) view.content += ", viewport-fit=cover";
+}
 initNativeApp();
 listenForInstall();
 
