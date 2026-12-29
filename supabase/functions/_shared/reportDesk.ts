@@ -1,7 +1,7 @@
 // Takes a crypto report through its stages, each in a run of its own: figures measured live, written, checked by the CIO, corrected once if it is sent back, and
 // checked again. It ends as passed, for the owner to publish, or held with the reasons. Nothing here publishes.
 import { ask } from "./strategy/analyse.ts";
-import { blocksOf, judgeReport, liveSources, nextStep, REPORT_CHECK, reportCheckPrompt, reportText, tipsIn, unmatched, type Ruling } from "./cryptoReport.ts";
+import { blocksOf, judgeReport, liveSources, nextStep, queries, REPORT_CHECK, reportCheckPrompt, reportText, tipsIn, unmatched, type Ruling } from "./cryptoReport.ts";
 import { composeReport } from "./reportComposer.ts";
 import { bodyOf, citations, factsOf, minutesOf, runGeneration, writeReport, type Work } from "./researchReportGenerator.ts";
 import { isReportType, REPORT_TYPES, researchBrief, scoreReport } from "./researchStandard.ts";
@@ -40,7 +40,7 @@ export async function write(admin: any, id: string) {
 /** One stage. The report stays under the publishing bar until the CIO passes it. */
 export async function check(sb: any, id: string): Promise<void> {
   const row = await read(sb, id), w: Work | undefined = row.intelligence?.work, was: Cio | undefined = row.intelligence?.cio; if (!w || was?.state !== "checking") return;
-  const found = tipsIn(reportText(w.parsed)), raw = await ask(FN, PRO, reportCheckPrompt(w.context, w.parsed, [...found, ...unmatched(w.parsed, blocksOf(w.context)), ...w.score.failures]), REPORT_CHECK), r = judgeReport(raw, found), at = new Date().toISOString();
+  const text = reportText(w.parsed), found = tipsIn(text), raw = await ask(FN, PRO, reportCheckPrompt(w.context, w.parsed, [...found, ...unmatched(w.parsed, blocksOf(w.context)), ...queries(`${w.date} ${text}`), ...w.score.failures]), REPORT_CHECK), r = judgeReport(raw, found), at = new Date().toISOString();
   if (!r) { await save(sb, id, "checking", { intelligence: { ...row.intelligence, cio: { ...was, note: "The CIO's check didn't come back. Ask for the check again.", at } } }); return; }
   const { work: _done, ...kept } = row.intelligence;
   if (r.ruling === "ready" && w.score.score < 75) { r.ruling = "fix"; r.faults.push(...w.score.failures.slice(0, 6).map((f) => ({ where: "Standard", problem: f, fix: "" }))); }

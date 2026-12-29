@@ -182,7 +182,8 @@ function summaryPage(r: AnalystReport, meta: ReportMeta, sources: ReportSource[]
     meta.assetType === "crypto" ? "" : `<div class="stat"><span class="label">Stance</span><span class="value">${escapeHtml(r.stance)}</span></div>`,
     `<div class="stat"><span class="label">${meta.assetType === "crypto" ? "Strength of evidence" : "Conviction"}</span><span class="value">${conviction.toFixed(1)} / 5</span></div>`,
     `<div class="stat"><span class="label">Horizon</span><span class="value">${escapeHtml(r.horizon || "12 months")}</span></div>`,
-    `<div class="stat"><span class="label">Coverage</span><span class="value">${asset}</span></div>`,
+    // Without a ticker the subject is a whole sentence, which is the title already.
+    meta.assetType === "crypto" && !meta.ticker ? "" : `<div class="stat"><span class="label">Coverage</span><span class="value">${asset}</span></div>`,
     r.report_type && r.report_type in REPORT_TYPES ? `<div class="stat"><span class="label">Report type</span><span class="value">${escapeHtml(REPORT_TYPES[r.report_type as keyof typeof REPORT_TYPES])}</span></div>` : "",
     `</div>`,
     r.thesis_update?.what_changed ? `<div class="callout"><h3>THESIS UPDATE</h3>${r.thesis_update.previous ? `<p><strong>Previous thesis:</strong> ${escapeHtml(r.thesis_update.previous)}</p>` : ""}<p><strong>What changed:</strong> ${escapeHtml(r.thesis_update.what_changed)}</p>${r.thesis_update.why ? `<p><strong>Why:</strong> ${escapeHtml(r.thesis_update.why)}</p>` : ""}${r.thesis_update.now_means ? `<p><strong>What it means now:</strong> ${escapeHtml(r.thesis_update.now_means)}</p>` : ""}</div>` : "",
@@ -203,22 +204,25 @@ function summaryPage(r: AnalystReport, meta: ReportMeta, sources: ReportSource[]
 }
 
 const CASE_LABEL = { bull: "Bull case", base: "Base case", bear: "Bear case" } as const;
+// For a coin, odds or a direction would read as a forecast, so conditions are described and nothing more.
+const CONDITION_LABEL = { bull: "If conditions improve", base: "If little changes", bear: "If conditions worsen" } as const;
 const VERDICT_LABEL = { better: "Better than expected", "in line": "In line", worse: "Worse than expected", unclear: "No reliable expectation" } as const;
 
 /** Thesis, bull/base/bear, what would prove it wrong, the contrarian view and expectations. */
-function thesisPage(r: AnalystReport): ReportPage | null {
+function thesisPage(r: AnalystReport, crypto: boolean): ReportPage | null {
+  const label = crypto ? CONDITION_LABEL : CASE_LABEL;
   const scenarios = (r.scenarios ?? []).filter((x) => x?.summary), killers = (r.thesis?.killers ?? []).filter(Boolean).slice(0, 6), exp = (r.market_expectations ?? []).filter((m) => m?.measure).slice(0, 8);
   if (!r.thesis?.statement && !scenarios.length && !killers.length && !r.contrarian?.alternative && !exp.length) return null;
   const order = { bull: 0, base: 1, bear: 2 } as const, parts: string[] = [];
   if (r.thesis?.statement) parts.push(`<h3>Our thesis</h3><p class="lede">${escapeHtml(r.thesis.statement)}</p>`);
   if (exp.length) parts.push(`<h3>What happened against what was expected</h3><table class="data-table"><thead><tr><th>Measure</th><th>Expected</th><th>Actual</th><th>Verdict</th></tr></thead><tbody>${exp.map((m) => `<tr><td>${escapeHtml(m.measure)}</td><td>${escapeHtml(m.expected || "—")}</td><td>${escapeHtml(m.actual || "—")}</td><td>${escapeHtml(VERDICT_LABEL[m.verdict ?? "unclear"] ?? m.verdict)}${m.basis ? `<br/><small>${escapeHtml(m.basis)}</small>` : ""}</td></tr>`).join("")}</tbody></table><p class="note">Expectations are shown only where the sources give a reliable figure.</p>`);
   for (const sc of [...scenarios].sort((a, b) => (order[a.case] ?? 1) - (order[b.case] ?? 1))) {
-    const p = Number(sc.probability), prob = Number.isFinite(p) && p > 0 ? ` (${Math.round(p <= 1 ? p * 100 : p)}% weighting)` : "";
-    parts.push(`<h3>${CASE_LABEL[sc.case] ?? escapeHtml(sc.case)}${prob}</h3><p>${escapeHtml(sc.summary)}</p>${(sc.drivers ?? []).length ? `<ul>${(sc.drivers ?? []).slice(0, 5).map((d) => `<li>${escapeHtml(d)}</li>`).join("")}</ul>` : ""}`);
+    const p = Number(sc.probability), prob = !crypto && Number.isFinite(p) && p > 0 ? ` (${Math.round(p <= 1 ? p * 100 : p)}% weighting)` : "";
+    parts.push(`<h3>${label[sc.case] ?? escapeHtml(sc.case)}${prob}</h3><p>${escapeHtml(sc.summary)}</p>${(sc.drivers ?? []).length ? `<ul>${(sc.drivers ?? []).slice(0, 5).map((d) => `<li>${escapeHtml(d)}</li>`).join("")}</ul>` : ""}`);
   }
-  if (killers.length) parts.push(`<div class="callout"><h3>Thesis killers</h3><p>Evidence that would make this thesis wrong:</p><ul>${killers.map((k) => `<li>${escapeHtml(k)}</li>`).join("")}</ul></div>`);
+  if (killers.length) parts.push(`<div class="callout"><h3>${crypto ? "What would prove this wrong" : "Thesis killers"}</h3><p>Evidence that would make this thesis wrong:</p><ul>${killers.map((k) => `<li>${escapeHtml(k)}</li>`).join("")}</ul></div>`);
   if (r.contrarian?.alternative) parts.push(`<h3>What if the obvious reading is wrong?</h3>${r.contrarian.obvious_view ? `<p><strong>The obvious reading:</strong> ${escapeHtml(r.contrarian.obvious_view)}</p>` : ""}<p><strong>The alternative:</strong> ${escapeHtml(r.contrarian.alternative)}</p>${r.contrarian.evidence ? `<p><strong>The evidence for it:</strong> ${escapeHtml(r.contrarian.evidence)}</p>` : ""}`);
-  if (scenarios.length) parts.push(`<p class="note">Weightings are the analyst's subjective judgement, not forecasts.</p>`);
+  if (scenarios.length) parts.push(`<p class="note">${crypto ? "These describe conditions. They aren't forecasts, and no odds are given because none can be measured." : "Weightings are the analyst's subjective judgement, not forecasts."}</p>`);
   return { title: "Thesis and Scenarios", html: parts.join("") };
 }
 
@@ -234,7 +238,7 @@ function beyondPage(r: AnalystReport): ReportPage | null {
 }
 const LEVEL = (v?: string) => (v ? v[0].toUpperCase() + v.slice(1) : "—");
 
-function outlookPage(r: AnalystReport, scenariosShown: boolean): ReportPage | null {
+function outlookPage(r: AnalystReport, scenariosShown: boolean, crypto: boolean): ReportPage | null {
   const scenarios = scenariosShown ? [] : (r.scenarios ?? []).filter((s) => s?.summary);
   const watch = (r.watch_list ?? []).filter((w) => w?.indicator).slice(0, 8);
   const risks = (r.risks ?? []).filter((x) => x?.risk).slice(0, 8);
@@ -244,27 +248,27 @@ function outlookPage(r: AnalystReport, scenariosShown: boolean): ReportPage | nu
   const parts: string[] = [];
   if (scenarios.length) {
     parts.push(
-      `<h3>Scenario analysis</h3><table class="data-table"><thead><tr><th>Scenario</th><th>Probability</th><th>Outline</th><th>Key drivers</th></tr></thead><tbody>`,
+      `<h3>Scenario analysis</h3><table class="data-table"><thead><tr><th>Scenario</th>${crypto ? "" : "<th>Probability</th>"}<th>Outline</th><th>Key drivers</th></tr></thead><tbody>`,
       ...[...scenarios].sort((a, b) => (order[a.case] ?? 1) - (order[b.case] ?? 1)).map((s) => {
         const p = Number(s.probability);
         const prob = Number.isFinite(p) && p > 0 ? `${Math.round(p <= 1 ? p * 100 : p)}%` : "—";
-        return `<tr><td><strong>${CASE_LABEL[s.case] ?? escapeHtml(s.case)}</strong></td><td>${prob}</td><td>${escapeHtml(s.summary)}</td><td>${
+        return `<tr><td><strong>${(crypto ? CONDITION_LABEL : CASE_LABEL)[s.case] ?? escapeHtml(s.case)}</strong></td>${crypto ? "" : `<td>${prob}</td>`}<td>${escapeHtml(s.summary)}</td><td>${
           (s.drivers ?? []).slice(0, 4).map(escapeHtml).join("; ") || "—"
         }</td></tr>`;
       }),
-      `</tbody></table><p class="note">Probabilities are the analyst's subjective weighting, not forecasts.</p>`,
+      `</tbody></table>${crypto ? "" : `<p class="note">Probabilities are the analyst's subjective weighting, not forecasts.</p>`}`,
     );
   }
   if (catalysts.length) {
     parts.push(
-      `<h3>Catalyst calendar</h3><table class="data-table"><thead><tr><th>Event</th><th>Expected timing</th><th>Likely direction</th></tr></thead><tbody>`,
-      ...catalysts.map((c) => `<tr><td>${escapeHtml(c.event)}</td><td>${escapeHtml(c.timing || "Unconfirmed")}</td><td>${LEVEL(c.direction ?? "uncertain")}</td></tr>`),
+      `<h3>${crypto ? "Dates and events" : "Catalyst calendar"}</h3><table class="data-table"><thead><tr><th>Event</th><th>Expected timing</th>${crypto ? "" : "<th>Likely direction</th>"}</tr></thead><tbody>`,
+      ...catalysts.map((c) => `<tr><td>${escapeHtml(c.event)}</td><td>${escapeHtml(c.timing || "Unconfirmed")}</td>${crypto ? "" : `<td>${LEVEL(c.direction ?? "uncertain")}</td>`}</tr>`),
       `</tbody></table>`,
     );
   }
   if (risks.length) {
     parts.push(
-      `<h3>Risk matrix</h3><table class="data-table"><thead><tr><th>Risk</th><th>Likelihood</th><th>Impact</th><th>Mitigant / what to monitor</th></tr></thead><tbody>`,
+      `<h3>Risk matrix</h3><table class="data-table"><thead><tr><th>Risk</th><th>Likelihood</th><th>Impact</th><th>${crypto ? "What to monitor" : "Mitigant / what to monitor"}</th></tr></thead><tbody>`,
       ...risks.map((x) => `<tr><td>${escapeHtml(x.risk)}</td><td>${LEVEL(x.likelihood)}</td><td>${LEVEL(x.impact)}</td><td>${escapeHtml(x.mitigant || "—")}</td></tr>`),
       `</tbody></table>`,
     );
@@ -332,11 +336,11 @@ export function composeReport(r: AnalystReport, meta: ReportMeta, sources: Repor
     else pages.push({ title: "The Numbers in Charts", html: charts.join("") });
   }
 
-  const thesis = thesisPage(r);
+  const thesis = thesisPage(r, meta.assetType === "crypto");
   if (thesis) pages.push({ title: thesis.title, html: cite(thesis.html) });
   const beyond = beyondPage(r);
   if (beyond) pages.push({ title: beyond.title, html: cite(beyond.html) });
-  const outlook = outlookPage(r, !!thesis && (r.scenarios ?? []).length > 0);
+  const outlook = outlookPage(r, !!thesis && (r.scenarios ?? []).length > 0, meta.assetType === "crypto");
   if (outlook) pages.push({ title: outlook.title, html: cite(outlook.html) });
 
   pages.push(sourcesPage(r, meta, sources, allCited, quality));

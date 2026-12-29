@@ -50,10 +50,14 @@ CRYPTO RESEARCH FOR UK CLIENTS (these rules override anything above that conflic
 - LIVE FIGURES: sources marked "Live market data" were measured minutes ago. Use them for every current price, volume, supply, fee, funding, options and flow figure, and prefer them to a web page that disagrees. State the date of any older figure.
 - Test price against use. Ask whether fees, users, deposits and supply support the story, and say plainly where they don't.
 - Compare every key figure with something: its own past year, bitcoin over the same days, or a rival on the same measure.
-- Probabilities are your judgement. Show the reasoning, and never word a scenario as a forecast.
+- Scenarios describe conditions and what they would do to use, supply and positioning. Give no probabilities, and no price or range a coin is expected to trade in. Never word one as a forecast.
+- In the risk table, "mitigant" says what to monitor. Never tell the reader what to do with their money: no "holding cash until", "limiting exposure" or "hedging".
+- Keep periods straight: a 30-day total is not an annualised figure. Fewer than 100 puts for 100 calls means more calls than puts.
+- Before writing "all", "every" or "across", check your own table for an exception. Write "fits" or "suggests" unless the evidence truly confirms. Where two sources give different figures for one thing, give both and say why they may differ.
+- Say when a daily or weekly figure covers a holiday or another unusual period, and don't build the argument on it.
 - Never recommend, hint at or time a purchase or sale. No price targets, entry or exit levels, ratings, suggested holdings, "undervalued", "upside", "bullish", "opportunity" or urgency. "Our Analysis" says what the evidence supports, what it doesn't, and what would change that. The reader decides.
 - Give the case for and the case against equal care, whichever you find stronger. A reader who holds the coin and one who wouldn't touch it should both call it fair.
-- Explain each technical term in a few words the first time.`;
+- Write plainly, in short sentences, for a careful reader who isn't a specialist. No "liquidity unwinds", "atrophies" or "beta". Explain each technical term in a few words the first time.`;
 
 /** The research standard the analyst works to, merged with FlowPulse's evidence and formatting rules. */
 export function researchBrief(type: ReportType, assetType: "stock" | "crypto"): string {
