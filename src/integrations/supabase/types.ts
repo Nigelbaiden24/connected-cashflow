@@ -6980,6 +6980,99 @@ export type Database = {
         }
         Relationships: []
       }
+      member_send_recipients: {
+        Row: {
+          notification: string | null
+          opened_at: string | null
+          send_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          notification?: string | null
+          opened_at?: string | null
+          send_id: string
+          user_id: string
+        }
+        Update: {
+          notification?: string | null
+          opened_at?: string | null
+          send_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "member_send_recipients_send_id_fkey"
+            columns: ["send_id"]
+            isOneToOne: false
+            referencedRelation: "member_sends"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      member_sends: {
+        Row: {
+          asset: Json | null
+          audience: string
+          body: string
+          created_at: string
+          created_by: string | null
+          evidence: NonNullable<Json>
+          id: string
+          kind: string
+          notified_at: string | null
+          notify: boolean
+          recalled_at: string | null
+          recalled_by: string | null
+          recalled_reason: string | null
+          report_id: string | null
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset?: Json | null
+          audience: string
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          evidence?: NonNullable<Json>
+          id?: string
+          kind: string
+          notified_at?: string | null
+          notify?: boolean
+          recalled_at?: string | null
+          recalled_by?: string | null
+          recalled_reason?: string | null
+          report_id?: string | null
+          title: string
+        }
+        Update: {
+          asset?: Json | null
+          audience?: string
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          evidence?: NonNullable<Json>
+          id?: string
+          kind?: string
+          notified_at?: string | null
+          notify?: boolean
+          recalled_at?: string | null
+          recalled_by?: string | null
+          recalled_reason?: string | null
+          report_id?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "member_sends_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "generated_research_reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       messages: {
         Row: {
           category: string | null
@@ -11844,6 +11937,19 @@ export type Database = {
         Returns: boolean
       }
       is_payroll_admin: { Args: { _user_id: string }; Returns: boolean }
+      member_audience: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          device: boolean
+          email: string
+          full_access: boolean
+          is_admin: boolean
+          name: string
+          signal_notifications: boolean
+          user_id: string
+          watching: string[]
+        }[]
+      }
       member_files: {
         Args: { _uid: string }
         Returns: {
@@ -11851,6 +11957,8 @@ export type Database = {
           name: string
         }[]
       }
+      member_wording_problem: { Args: { _text: string }; Returns: string }
+      open_member_sends: { Args: { _ids: string[] }; Returns: undefined }
       owns_automation_rule: {
         Args: { _rule_id: string; _user_id: string }
         Returns: boolean
@@ -11929,6 +12037,26 @@ export type Database = {
       rate_portfolio_review: {
         Args: { _feedback?: string; _id: string; _rating: number }
         Returns: boolean
+      }
+      recall_member_send: {
+        Args: { _id: string; _reason: string }
+        Returns: undefined
+      }
+      send_to_members: {
+        Args: {
+          _asset?: string
+          _audience: string
+          _body?: string
+          _dry?: boolean
+          _evidence?: Json
+          _key: string
+          _kind: string
+          _notify?: boolean
+          _people?: string[]
+          _report?: string
+          _title?: string
+        }
+        Returns: Json
       }
       set_crypto_alerts: { Args: { _on: boolean }; Returns: boolean }
       store_calendar_token: {
