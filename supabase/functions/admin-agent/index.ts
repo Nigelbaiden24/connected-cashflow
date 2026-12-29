@@ -517,7 +517,7 @@ Deno.serve(async (req) => {
             try {
               if (name === "prepare_alert" && !researched) throw new Error("Study the coin first in this answer, with your live tools, then start the alert.");
               const news = (Array.isArray(args.reported) ? args.reported : []).filter((r: any) => session.knows(String(r?.url ?? "").trim()));
-              result = await callFunction("market-alerts", name === "scan_market" ? { action: "scan" } : { action: "start", coin: String(args.coin ?? ""), reported: news, by: caller.userId }, name === "scan_market" ? auth : `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`);
+              result = await callFunction("notify-event?do=alerts", name === "scan_market" ? { action: "scan" } : { action: "start", coin: String(args.coin ?? ""), reported: news, by: caller.userId }, name === "scan_market" ? auth : `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`);
               if (result?.id) result = { started: true, alert_id: result.id, coin: result.name, raised_because: result.triggers, news_included: news.length, note: "Being drafted, revised and checked by the CIO. It will be under Market alerts in two to four minutes. Nobody receives it unless the administrator approves it." };
             } catch (e) { result = { error: (e as Error).message }; }
             if (result?.error) steps_done[steps_done.length - 1] += ": not available";

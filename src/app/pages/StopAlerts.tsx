@@ -8,7 +8,7 @@ import { Screen, Title } from "../ui";
 export default function StopAlerts() {
   const [params] = useSearchParams(), token = params.get("t") ?? "", [state, setState] = useState<"ask" | "busy" | "done" | string>("ask");
   const stop = async () => {
-    setState("busy"); const { data, error } = await supabase.functions.invoke("market-alerts", { body: { action: "stop", token } });
+    setState("busy"); const { data, error } = await supabase.functions.invoke("notify-event?do=alerts", { body: { action: "stop", token } });
     const said = error ? (await (error as any).context?.json?.().catch(() => null))?.error ?? "That didn't work. Check your connection and try again." : data?.error; setState(said ?? "done");
   };
   return (

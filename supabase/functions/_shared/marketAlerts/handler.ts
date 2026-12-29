@@ -1,18 +1,18 @@
-// Market alerts. Administrators look for unusual coins, start an alert, approve it and send it. Members choose email and text.
+// Market alerts, reached as notify-event?do=alerts because the project has no room for another function. Administrators look for unusual coins, start an alert, approve it and send it. Members choose email and text.
 // The database makes the final checks (approve_market_alert), so nothing here can send an alert the CIO hasn't passed.
 // Administrators: { action: "status" | "scan" | "start" | "work" | "approve" | "deliver" }. The agent uses "start" with the service key.
-// Members: { action: "channels" | "send_code" | "confirm_code" }. Anyone with a stop link: { action: "stop", token } or ?stop=token.
+// Members: { action: "channels" | "send_code" | "confirm_code" }. Anyone with a stop link: { action: "stop", token } or &stop=token.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
-import { identify, internalHeaders } from "../_shared/guard.ts";
-import { begin, readReported, stillTrue, work, type Row } from "../_shared/marketAlerts/desk.ts";
-import { channels, deliver, sendText } from "../_shared/marketAlerts/deliver.ts";
-import { scan } from "../_shared/marketAlerts/study.ts";
+import { identify, internalHeaders } from "../guard.ts";
+import { begin, readReported, stillTrue, work, type Row } from "./desk.ts";
+import { channels, deliver, sendText } from "./deliver.ts";
+import { scan } from "./study.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, env = (k: string) => Deno.env.get(k)!;
 const later = (p: Promise<unknown>) => { const q = p.catch((e) => console.error("market-alerts:", e)); (globalThis as any).EdgeRuntime?.waitUntil?.(q); };
-const again = (body: unknown) => fetch(`${env("SUPABASE_URL")}/functions/v1/market-alerts`, { method: "POST", headers: internalHeaders(), body: JSON.stringify(body) });
+const again = (body: unknown) => fetch(`${env("SUPABASE_URL")}/functions/v1/notify-event?do=alerts`, { method: "POST", headers: internalHeaders(), body: JSON.stringify(body) });
 const hash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${s}:${env("SUPABASE_SERVICE_ROLE_KEY")}`)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 /** Large coins looked at as well as the ones members can watch. */
 const COINS = ["bitcoin", "ethereum", "ripple", "binancecoin", "solana", "tron", "dogecoin", "cardano", "hyperliquid", "chainlink", "stellar", "avalanche-2", "sui", "bitcoin-cash", "litecoin", "zcash", "aave", "uniswap", "near", "polkadot"];
@@ -23,7 +23,7 @@ async function run(sb: any, row: Row) {
   catch (e) { await sb.from("market_alerts").update({ note: `Stopped: ${(e as Error).message}` }).eq("id", row.id).eq("status", "working"); }
 }
 
-Deno.serve(async (req) => {
+export async function marketAlerts(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return json({ error: "Use the link in the app." }, 405);
   try {
@@ -90,4 +90,4 @@ Deno.serve(async (req) => {
     const m = String((e as any)?.message ?? e); console.error("market-alerts error:", m);
     return json({ error: /market_alert|member_alert_channels|member_phone_codes|schema cache/.test(m) ? "Market alerts aren't installed on the live database yet: update 20270102090000_market_alerts needs applying." : m }, 500);
   }
-});
+}

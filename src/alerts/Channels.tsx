@@ -6,7 +6,7 @@ import { Button, Input, Label, supabase, Switch } from "./host";
 import { take } from "./data";
 
 const db = supabase as any, EMAIL = "Send me market alerts by email. I can stop them at any time.", TEXT = "Send me market alerts by text. I can stop them at any time.";
-const call = async (body: object) => { const { data, error } = await supabase.functions.invoke("market-alerts", { body }); if (error) throw new Error((await (error as any).context?.json?.().catch(() => null))?.error ?? "That didn't work. Try again."); return data as any; };
+const call = async (body: object) => { const { data, error } = await supabase.functions.invoke("notify-event?do=alerts", { body }); if (error) throw new Error((await (error as any).context?.json?.().catch(() => null))?.error ?? "That didn't work. Try again."); return data as any; };
 
 export function Channels() {
   const qc = useQueryClient(), [phone, setPhone] = useState(""), [code, setCode] = useState(""), [stage, setStage] = useState<"off" | "number" | "code">("off");

@@ -20,8 +20,8 @@ export function emailOf(a: Alert, id: string, holding: string, stop: string): { 
 export const textOf = (a: Alert, stop: string) => `FlowPulse: ${a.title}. ${priced(a.price.usd)} at ${clock(a.read_at)}. Data on both sides: ${SITE()}/investor/crypto-alerts Not advice. High risk. Stop texts: ${SITE()}/stop-alerts?t=${stop}`.replace(/[^\x20-\x7E]/g, "");
 
 export async function sendEmails(to: { email: string; stop: string }[], a: Alert, id: string, holding: string, tag = ""): Promise<string | null> {
-  const api = `${env("SUPABASE_URL")}/functions/v1/market-alerts`;
-  const r = await fetch("https://api.resend.com/emails/batch", { method: "POST", headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json", ...(tag ? { "Idempotency-Key": tag } : {}) }, signal: AbortSignal.timeout(30_000), body: JSON.stringify(to.map((p) => ({ from: env("ALERTS_EMAIL_FROM") || "FlowPulse alerts <support@flowpulse.co.uk>", to: [p.email], ...emailOf(a, id, holding, p.stop), headers: { "List-Unsubscribe": `<${api}?stop=${p.stop}&channel=email>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }))) });
+  const api = `${env("SUPABASE_URL")}/functions/v1/notify-event?do=alerts`;
+  const r = await fetch("https://api.resend.com/emails/batch", { method: "POST", headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json", ...(tag ? { "Idempotency-Key": tag } : {}) }, signal: AbortSignal.timeout(30_000), body: JSON.stringify(to.map((p) => ({ from: env("ALERTS_EMAIL_FROM") || "FlowPulse alerts <support@flowpulse.co.uk>", to: [p.email], ...emailOf(a, id, holding, p.stop), headers: { "List-Unsubscribe": `<${api}&stop=${p.stop}&channel=email>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }))) });
   return r.ok ? null : String((await r.json().catch(() => null))?.message ?? `The email service answered ${r.status}.`).slice(0, 200);
 }
 export async function sendText(phone: string, body: string): Promise<string | null> {
