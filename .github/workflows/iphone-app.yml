@@ -12,7 +12,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm ci --legacy-peer-deps
+      # package-lock.json is behind package.json (Lovable installs with bun), so "npm ci" refuses it.
+      - run: npm install --legacy-peer-deps --no-audit --no-fund
       - run: npm run build:mobile
         env: { NODE_OPTIONS: --max-old-space-size=6000 }
       - run: npx cap sync ios
