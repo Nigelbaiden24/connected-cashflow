@@ -2,7 +2,7 @@
 // `generate-research-report-ai` (manual) and `run-research-scraper-schedules` (autopilot).
 import { type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { meteredFetch } from "./metered.ts";
-import { nextStep, type LiveSource } from "./cryptoReport.ts";
+import { blocksOf, grounded, nextStep, type LiveSource } from "./cryptoReport.ts";
 import { type AnalystReport, type ReportSource, composeReport, escapeHtml } from "./reportComposer.ts";
 import { discoveryQueries, INTERESTS, isReportType, REPORT_TYPES, researchBrief, scoreReport, tierOf, TIER_NAME, type Quality, type ReportType } from "./researchStandard.ts";
 
@@ -323,7 +323,7 @@ export const factsOf = (parsed: AnalystReport, quality: Quality, type: ReportTyp
 });
 
 /** What a report needs to be put together again after the CIO sends it back. Kept only while it is being checked. */
-export interface Work { context: string; sources: ReportSource[]; parsed: AnalystReport; type: ReportType; topic: string; ticker: string; date: string; score: Quality }
+export interface Work { earlier?: boolean; context: string; sources: ReportSource[]; parsed: AnalystReport; type: ReportType; topic: string; ticker: string; date: string; score: Quality }
 
 export async function runGeneration(opts: {
   assetType: "stock" | "crypto";
@@ -369,8 +369,9 @@ export async function runGeneration(opts: {
     .sort((a, b) => tierOf(a.url) - tierOf(b.url)).slice(0, 18)];
 
   // Continuity: what FlowPulse said before on this, so the new report can confirm or update it.
+  // For a coin, only a published report of the same kind on the same subject counts as an earlier view.
   const prior = await (async () => {
-    const pick = (cols: string) => { const q = admin.from("generated_research_reports").select(cols).eq("asset_type", assetType).order("created_at", { ascending: false }).limit(3); return ticker ? q.eq("ticker", ticker) : q.ilike("title", `%${topic.slice(0, 60).replace(/[%_]/g, "")}%`); };
+    const pick = (cols: string) => { let q = admin.from("generated_research_reports").select(cols).eq("asset_type", assetType).order("created_at", { ascending: false }).limit(3); if (assetType === "crypto") q = q.eq("status", "promoted").eq("report_type", reportType); return ticker ? q.eq("ticker", ticker) : q.ilike("title", `%${topic.slice(0, 60).replace(/[%_]/g, "")}%`); };
     let r: any = await pick("title, excerpt, report_date, status, intelligence");
     if (r.error) r = await pick("title, excerpt, report_date, status");
     return ((r.data ?? []) as any[]).map((p) => {
@@ -404,6 +405,7 @@ ${context || "(no external sources could be retrieved — keep the report short,
   // Score the draft. Below 70 it is researched again once with the reasons; still below 70, nothing is saved.
   let parsed = (await callAnalyst("google/gemini-2.5-pro")) ?? (await callAnalyst("google/gemini-2.5-flash"));
   if (!parsed) throw new Error("AI did not return a usable report");
+  if (assetType === "crypto") parsed = grounded(parsed, blocksOf(context), !!prior);
   let quality: Quality = scoreReport(parsed, reportSources, citedIn(parsed));
   // A weak crypto draft goes on to the CIO and is corrected in a run of its own, so no single run takes too long.
   if (quality.verdict === "rejected" && assetType !== "crypto") {
@@ -422,9 +424,9 @@ ${context || "(no external sources could be retrieved — keep the report short,
   const aiTags = [...new Set([...(Array.isArray(parsed.tags) ? parsed.tags.slice(0, 8).map(String) : []), ...interests, ...(quality.verdict === "premium" ? ["Premium"] : [])])].slice(0, 12);
   const finalType: ReportType = isReportType(parsed.report_type) ? parsed.report_type : reportType;
   const crypto = assetType === "crypto";
-  const work: Work = { context: context.slice(0, 60_000), sources: reportSources, parsed, type: finalType, topic, ticker, date: reportDate, score: quality };
+  const work: Work = { context: context.slice(0, 60_000), sources: reportSources, parsed, type: finalType, topic, ticker, date: reportDate, score: quality, earlier: !!prior };
   // A crypto draft can't be published until the CIO has passed it: the database refuses anything under 75, so it is held at 74.
-  const intelligence = { ...factsOf(parsed, quality, finalType, reportSources), ...(crypto ? { cio: { state: "checking", round: 0 }, work } : {}) }, barred = crypto ? Math.min(quality.score, 74) : quality.score;
+  const intelligence = { ...factsOf(parsed, quality, finalType, reportSources), ...(crypto ? { cio: { state: "revising", round: 0, plain: true, at: new Date().toISOString() }, work } : {}) }, barred = crypto ? Math.min(quality.score, 74) : quality.score;
 
   const generatedHero = await createReportThumbnail({
     assetType,
@@ -496,7 +498,7 @@ ${context || "(no external sources could be retrieved — keep the report short,
   // Without the columns for the CIO's ruling a crypto draft couldn't be held back, so only company reports may be saved without them.
   if (!crypto && saved.error && /intelligence|quality_score|report_type|column/i.test(saved.error.message)) saved = await table().insert(row).select(back).single();
   if (saved.error) throw saved.error;
-  if (crypto) await nextStep({ check: saved.data.id });
+  if (crypto) await nextStep({ revise: saved.data.id });
 
   return { report: saved.data, sourceCount: sources.length, pageCount: pages.length, quality: { score: quality.score, verdict: quality.verdict, failures: quality.failures, type: finalType } };
 }

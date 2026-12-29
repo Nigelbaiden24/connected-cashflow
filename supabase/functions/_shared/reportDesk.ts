@@ -1,13 +1,13 @@
-// Takes a crypto report through its stages, each in a run of its own: figures measured live, written, checked by the CIO, corrected once if it is sent back, and
-// checked again. It ends as passed, for the owner to publish, or held with the reasons. Nothing here publishes.
+// Takes a crypto report through its stages, each in a run of its own: figures measured live, written, put into plain words, checked by the CIO, corrected if it is
+// sent back (a second time only when what is left is minor), and checked again. It ends as passed, for the owner to publish, or held with the reasons. Nothing here publishes.
 import { ask } from "./strategy/analyse.ts";
-import { blocksOf, judgeReport, liveSources, nextStep, queries, REPORT_CHECK, reportCheckPrompt, reportText, tipsIn, unmatched, type Ruling } from "./cryptoReport.ts";
+import { blocksOf, grounded, judgeReport, liveSources, nextStep, queries, REPORT_CHECK, reportCheckPrompt, reportText, sameFacts, tipsIn, unmatched, type Ruling } from "./cryptoReport.ts";
 import { composeReport } from "./reportComposer.ts";
 import { bodyOf, citations, factsOf, minutesOf, runGeneration, writeReport, type Work } from "./researchReportGenerator.ts";
 import { isReportType, REPORT_TYPES, researchBrief, scoreReport } from "./researchStandard.ts";
 
 const PRO = "google/gemini-2.5-pro", FN = "research-report-generator", DAILY = 10;
-export interface Cio extends Partial<Ruling> { state: "writing" | "checking" | "revising" | "passed" | "held" | "failed"; round: number; note?: string; at?: string }
+export interface Cio extends Partial<Ruling> { state: "writing" | "checking" | "revising" | "passed" | "held" | "failed"; round: number; note?: string; at?: string; plain?: boolean }
 const table = (sb: any) => sb.from("generated_research_reports");
 async function read(sb: any, id: string) { const { data, error } = await table(sb).select("id,title,status,intelligence").eq("id", id).maybeSingle(); if (error) throw error; if (!data) throw new Error("That report doesn't exist."); return data; }
 /** Saved only if the stage is still the one this run started from, so two runs can't overwrite each other. */
@@ -37,26 +37,40 @@ export async function write(admin: any, id: string) {
   catch (e) { const note = String((e as Error).message ?? e).slice(0, 600); console.error("report failed:", note); await table(admin).update({ excerpt: "Not finished.", intelligence: { cio: { state: "failed", round: 0, note, at: new Date().toISOString() } } }).eq("id", id); }
 }
 
+const PLAIN = `PLAIN WORDS: write for someone who trades a little crypto and reads a good newspaper. Short sentences, everyday words, one idea at a time. Say "dollar coins (stablecoins)" the first time, "people betting on a rise" for longs, "money left in lending and trading apps" for total value locked, "bitcoin's share of the market" for dominance. Never write "liquidity regime", "velocity", "churn", "breadth", "retrenchment", "cascade", "rotation regime", "capital flight" or "zero-sum". Keep every figure, every [n] marker, every section, table and chart, and don't add a figure or a claim. Publish the whole report.`;
 /** One stage. The report stays under the publishing bar until the CIO passes it. */
 export async function check(sb: any, id: string): Promise<void> {
   const row = await read(sb, id), w: Work | undefined = row.intelligence?.work, was: Cio | undefined = row.intelligence?.cio; if (!w || was?.state !== "checking") return;
-  const text = reportText(w.parsed), found = tipsIn(text), raw = await ask(FN, PRO, reportCheckPrompt(w.context, w.parsed, [...found, ...unmatched(w.parsed, blocksOf(w.context)), ...queries(`${w.date} ${text}`), ...w.score.failures]), REPORT_CHECK), r = judgeReport(raw, found), at = new Date().toISOString();
+  const text = reportText(w.parsed), found = tipsIn(text), raw = await ask(FN, PRO, reportCheckPrompt(w.context, w.parsed, [...found, ...unmatched(w.parsed, blocksOf(w.context)), ...queries(`${w.date} ${text}`, w.context), ...w.score.failures]), REPORT_CHECK), r = judgeReport(raw, found), at = new Date().toISOString();
   if (!r) { await save(sb, id, "checking", { intelligence: { ...row.intelligence, cio: { ...was, note: "The CIO's check didn't come back. Ask for the check again.", at } } }); return; }
   const { work: _done, ...kept } = row.intelligence;
   if (r.ruling === "ready" && w.score.score < 75) { r.ruling = "fix"; r.faults.push(...w.score.failures.slice(0, 6).map((f) => ({ where: "Standard", problem: f, fix: "" }))); }
   if (r.ruling === "ready") { await save(sb, id, "checking", { quality_score: w.score.score, intelligence: { ...kept, cio: { ...r, state: "passed", round: was.round, at } } }); return; }
-  if (r.ruling === "reject" || was.round > 0) { await save(sb, id, "checking", { intelligence: { ...kept, cio: { ...r, state: "held", round: was.round, note: r.headline || "The CIO didn't pass it.", at } } }); return; }
-  if (await save(sb, id, "checking", { intelligence: { ...row.intelligence, cio: { ...r, state: "revising", round: 0, at } } })) await nextStep({ revise: id });
+  // What is left after a correction gets one more only if it is minor: nothing misleading, no advice and no persuasion.
+  const small = was.round === 1 && r.ruling === "fix" && !found.length && !r.persuades && r.useful >= 6 && r.faults.length > 0 && r.faults.length <= 4 && r.faults.every((f) => f.minor);
+  if (r.ruling === "reject" || (was.round > 0 && !small)) { await save(sb, id, "checking", { intelligence: { ...kept, cio: { ...r, state: "held", round: was.round, note: r.headline || "The CIO didn't pass it.", at } } }); return; }
+  if (await save(sb, id, "checking", { intelligence: { ...row.intelligence, cio: { ...r, state: "revising", round: was.round, at } } })) await nextStep({ revise: id });
 }
 export async function revise(sb: any, id: string): Promise<void> {
   const row = await read(sb, id), w: Work | undefined = row.intelligence?.work, was: Cio | undefined = row.intelligence?.cio; if (!w || was?.state !== "revising") return;
   const { work: _w, ...kept } = row.intelligence, at = new Date().toISOString(), hold = (note: string) => save(sb, id, "revising", { intelligence: { ...kept, cio: { ...was, state: "held", note, at } } });
-  const feedback = `This is your draft:\n${JSON.stringify(w.parsed).slice(0, 45_000)}\n\nThe chief investment officer sent it back:\n- ${(was.faults ?? []).map((f) => `${f.where}: ${f.problem} ${f.fix}`).join("\n- ") || was.headline}${was.persuades ? "\n- It reads as trying to persuade. Give both sides equal weight and leave the decision to the reader." : ""}${(was.useful ?? 10) < 6 ? "\n- It tells an experienced reader too little. Find what price, use, supply and positioning say together that none says alone." : ""}\nPublish the whole report again with these cured, using only the numbered sources. Keep what was right. If a fault can't be cured from the sources, take the claim out.`;
-  const parsed = await writeReport(PRO, researchBrief(w.type, "crypto"), `ASSET TYPE: crypto\nTOPIC: ${w.topic}${w.ticker ? ` (${w.ticker})` : ""}\nREPORT DATE: ${w.date}\nREPORT TYPE: ${REPORT_TYPES[w.type]}\n\nRESEARCH CONTEXT (${w.sources.length} numbered sources):\n${w.context}`, feedback);
+  const brief = `ASSET TYPE: crypto\nTOPIC: ${w.topic}${w.ticker ? ` (${w.ticker})` : ""}\nREPORT DATE: ${w.date}\nREPORT TYPE: ${REPORT_TYPES[w.type]}\n\nRESEARCH CONTEXT (${w.sources.length} numbered sources):\n${w.context}`;
+  if (was.plain) {
+    const { plain: _p, ...cio } = was, next = { ...cio, state: "checking" as const, at }, said = await writeReport(PRO, researchBrief(w.type, "crypto"), brief, `This is the finished draft:\n${JSON.stringify(w.parsed).slice(0, 60_000)}\n\n${PLAIN}`).catch(() => null);
+    const p = said && grounded(said, blocksOf(w.context), !!w.earlier), s = p && scoreReport(p, w.sources, citations(p, w.sources.length));
+    // The rewrite is used only if every figure and source came through it, and it didn't bring in advice or odds.
+    const better = p && s && s.score >= Math.min(75, w.score.score) && sameFacts(w.parsed, p) && tipsIn(reportText(p)).length <= tipsIn(reportText(w.parsed)).length;
+    if (!better) { if (await save(sb, id, "revising", { intelligence: { ...row.intelligence, cio: next } })) await nextStep({ check: id }); return; }
+    const pages = composeReport(p, { assetType: "crypto", topic: w.topic, ticker: w.ticker, reportDate: w.date }, w.sources, s);
+    if (await save(sb, id, "revising", { title: String(p.title).slice(0, 200), excerpt: String(p.excerpt ?? "").slice(0, 500), pages, html_content: bodyOf(pages), page_count: pages.length, reading_time_minutes: minutesOf(pages), quality_score: Math.min(s.score, 74), intelligence: { ...factsOf(p, s, w.type, w.sources), cio: next, work: { ...w, parsed: p, score: s } } })) await nextStep({ check: id });
+    return;
+  }
+  const feedback = `This is your draft:\n${JSON.stringify(w.parsed).slice(0, 45_000)}\n\nThe chief investment officer sent it back:\n- ${(was.faults ?? []).map((f) => `${f.where}: ${f.problem} ${f.fix}`).join("\n- ") || was.headline}${was.persuades ? "\n- It reads as trying to persuade. Give both sides equal weight and leave the decision to the reader." : ""}${(was.useful ?? 10) < 6 ? "\n- It tells an experienced reader too little. Find what price, use, supply and positioning say together that none says alone." : ""}\nPublish the whole report again with these cured, using only the numbered sources. Keep what was right. If a fault can't be cured from the sources, take the claim out. ${PLAIN}`;
+  const written = await writeReport(PRO, researchBrief(w.type, "crypto"), brief, feedback), parsed = written && grounded(written, blocksOf(w.context), !!w.earlier);
   if (!parsed) { await hold("The correction didn't come back, so it stays held. Start the report again."); return; }
   const cited = citations(parsed, w.sources.length), score = scoreReport(parsed, w.sources, cited); if (score.score < 75) { await hold(`The corrected report scored ${score.score}/100, under the 75 needed. ${score.failures.slice(0, 3).join(" ")}`); return; }
   const pages = composeReport(parsed, { assetType: "crypto", topic: w.topic, ticker: w.ticker, reportDate: w.date }, w.sources, score), type = isReportType(parsed.report_type) ? parsed.report_type : w.type;
-  const ok = await save(sb, id, "revising", { title: String(parsed.title).slice(0, 200), excerpt: String(parsed.excerpt ?? "").slice(0, 500), pages, html_content: bodyOf(pages), page_count: pages.length, reading_time_minutes: minutesOf(pages), ai_score: Math.max(0, Math.min(5, Number(parsed.conviction ?? 3))), report_type: type, quality_score: Math.min(score.score, 74), intelligence: { ...factsOf(parsed, score, type, w.sources), cio: { ...was, state: "checking", round: 1, at }, work: { ...w, parsed, type, score } } });
+  const ok = await save(sb, id, "revising", { title: String(parsed.title).slice(0, 200), excerpt: String(parsed.excerpt ?? "").slice(0, 500), pages, html_content: bodyOf(pages), page_count: pages.length, reading_time_minutes: minutesOf(pages), ai_score: Math.max(0, Math.min(5, Number(parsed.conviction ?? 3))), report_type: type, quality_score: Math.min(score.score, 74), intelligence: { ...factsOf(parsed, score, type, w.sources), cio: { ...was, state: "checking", round: (was.round ?? 0) + 1, at }, work: { ...w, parsed, type, score } } });
   if (ok) await nextStep({ check: id });
 }
 /** Starts a stuck report again from the stage it reached. */

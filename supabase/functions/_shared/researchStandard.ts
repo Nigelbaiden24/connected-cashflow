@@ -54,6 +54,8 @@ CRYPTO RESEARCH FOR UK CLIENTS (these rules override anything above that conflic
 - In the risk table, "mitigant" says what to monitor. Never tell the reader what to do with their money: no "holding cash until", "limiting exposure" or "hedging".
 - Keep periods straight: a 30-day total is not an annualised figure. Fewer than 100 puts for 100 calls means more calls than puts.
 - Before writing "all", "every" or "across", check your own table for an exception. Write "fits" or "suggests" unless the evidence truly confirms. Where two sources give different figures for one thing, give both and say why they may differ.
+- Fill market_expectations only when a source reports an actual forecast or consensus, and cite it. A benchmark of your own is not an expectation. If there is none, leave it empty.
+- Before you finish, take each main conclusion and look for the figure in this report that fits it least. If they clash, change the conclusion. If most coins did better than bitcoin, money was not hiding in bitcoin. Make no claim about central banks or institutions without a source for it.
 - Say when a daily or weekly figure covers a holiday or another unusual period, and don't build the argument on it.
 - Never recommend, hint at or time a purchase or sale. No price targets, entry or exit levels, ratings, suggested holdings, "undervalued", "upside", "bullish", "opportunity" or urgency. "Our Analysis" says what the evidence supports, what it doesn't, and what would change that. The reader decides.
 - Give the case for and the case against equal care, whichever you find stronger. A reader who holds the coin and one who wouldn't touch it should both call it fair.
