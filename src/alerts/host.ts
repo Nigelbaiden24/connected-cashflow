@@ -5,4 +5,4 @@ export { Input } from "@/components/ui/input";
 export { Label } from "@/components/ui/label";
 export { Switch } from "@/components/ui/switch";
 /** What members see an alert called. */
-export const WORD = "signal";
+export const WORD = "alert";

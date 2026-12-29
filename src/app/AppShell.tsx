@@ -7,10 +7,10 @@ import { EMBEDDED, LOGO } from "./host";
 import { rememberPath } from "./mode";
 import { PushInvite } from "./PushInvite";
 
-// Signals and Reports keep their first web addresses, because notifications already sent point at them.
+// Alerts and Reports keep their first web addresses, because notifications already sent point at them.
 const TABS = [
   { to: "/", label: "Home", icon: Home },
-  { to: "/investor/crypto-alerts", label: "Signals", icon: Radio },
+  { to: "/investor/crypto-alerts", label: "Alerts", icon: Radio },
   { to: "/investor/crypto-research", label: "Reports", icon: FileText },
   { to: "/learn", label: "Learn", icon: BookOpen },
   { to: "/account", label: "Account", icon: User },

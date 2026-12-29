@@ -25,7 +25,7 @@ export default function Home() {
             <span className="display mt-3 block text-lg font-bold tabular-nums">{money(c.gbp)}</span><span className="mt-1 block"><Pill value={c.change_24h} /> <span className="text-xs text-muted-foreground">24h</span></span>
           </Link></li>))}</ul></section>}
       {d && d.coins.every((c) => c.market_cap) && <section><Heading>Market map</Heading><MarketMap coins={d.coins} /><p className="mt-2 text-sm text-muted-foreground">Bigger tiles are bigger coins. The figures are changes over 24 hours.</p></section>}
-      {state === "yes" ? <Latest /> : state === "no" && <Group title="For members"><Row to="/sign-in" icon={LogIn} label="Sign in" detail="Get signals on your coins and read research" /></Group>}
+      {state === "yes" ? <Latest /> : state === "no" && <Group title="For members"><Row to="/sign-in" icon={LogIn} label="Sign in" detail="Get alerts on your coins and read research" /></Group>}
       <section><Heading to="/learn">Learn</Heading>
         <ul className="fp-scroll">{GUIDES.map((g) => { const Icon = GUIDE_ICON[g.id] ?? Landmark; return (
           <li key={g.id}><Link to={`/learn/${g.id}`} className="fp-card fp-press flex h-full w-52 flex-col p-4"><Icon className="h-6 w-6 text-primary" aria-hidden="true" /><span className="mt-6 block font-semibold leading-snug">{g.title}</span><span className="mt-1 block text-sm text-muted-foreground">{g.summary}</span></Link></li>); })}</ul></section>
@@ -52,8 +52,8 @@ function Pulse({ coins, at }: { coins: TickerCoin[]; at: string }) {
 
 function Latest() {
   const { data, isLoading, isError, refetch } = useAlerts(3);
-  if (isLoading) return <Loading label="Loading signals" />;
-  if (isError) return <Problem text="Your signals couldn't be loaded." retry={() => void refetch()} />;
-  if (!data?.length) return <Group title="Your signals"><Row to="/investor/crypto-alerts" icon={Radio} label="See this week's readings" detail="No new signals yet" /></Group>;
-  return <Group title="Your signals">{data.map((a) => <Row key={a.id} icon={Radio} to={`/investor/crypto-alerts/${a.asset_id}?alert=${a.id}`} label={a.title} detail={when(a.created_at)} />)}<Row to="/investor/crypto-alerts" label="All signals" /></Group>;
+  if (isLoading) return <Loading label="Loading alerts" />;
+  if (isError) return <Problem text="Your alerts couldn't be loaded." retry={() => void refetch()} />;
+  if (!data?.length) return <Group title="Your alerts"><Row to="/investor/crypto-alerts" icon={Radio} label="See this week's readings" detail="No new alerts yet" /></Group>;
+  return <Group title="Your alerts">{data.map((a) => <Row key={a.id} icon={Radio} to={`/investor/crypto-alerts/${a.asset_id}?alert=${a.id}`} label={a.title} detail={when(a.created_at)} />)}<Row to="/investor/crypto-alerts" label="All alerts" /></Group>;
 }

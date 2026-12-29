@@ -7,7 +7,7 @@ import { useTicker, weekReading } from "../ticker";
 import { CoinBadge, Pill, RangeBar, tone, WeekChart } from "../visuals";
 import { Caution, Group, Loading, Problem, Row, Screen } from "../ui";
 
-/** One coin, open to everyone. Members can go on to its signals. */
+/** One coin, open to everyone. Members can go on to its alerts. */
 export default function Market() {
   const { id } = useParams(), q = useTicker(), c = q.data?.coins.find((x) => x.id === id), member = useSession().state === "yes";
   if (q.isLoading) return <Screen><Loading /></Screen>;
@@ -32,5 +32,5 @@ export default function Market() {
 }
 function Tracked({ id, name }: { id: string; name: string }) {
   const { data } = useCoins();
-  return data?.some((x) => x.id === id) ? <Group><Row to={`/investor/crypto-alerts/${id}`} icon={Radio} label={`${name} signals`} detail="Past signals and a longer chart" /></Group> : null;
+  return data?.some((x) => x.id === id) ? <Group><Row to={`/investor/crypto-alerts/${id}`} icon={Radio} label={`${name} alerts`} detail="Past alerts and a longer chart" /></Group> : null;
 }

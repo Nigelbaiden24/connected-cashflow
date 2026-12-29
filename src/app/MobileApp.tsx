@@ -16,6 +16,7 @@ import { Members, ResetPassword, SignInPage } from "./pages/SignIn";
 import { SessionProvider } from "./session";
 import { Loading, Screen } from "./ui";
 
+const StopAlerts = lazy(() => import("./pages/StopAlerts"));
 const Signals = lazy(() => import("./pages/Signals"));
 const CryptoCoin = lazy(() => import("@/alerts/CryptoCoin"));
 const CryptoAlertSettings = lazy(() => import("@/alerts/CryptoAlertSettings"));
@@ -51,6 +52,7 @@ export default function MobileApp() {
                 <Route path="/investor/stock-research" element={<Old to="/investor/crypto-research" />} />
                 <Route path="/investor/research" element={<Old to="/investor/crypto-research" />} />
                 <Route path="/investor/notifications" element={<Private><Notifications /></Private>} />
+                <Route path="/stop-alerts" element={<StopAlerts />} />
                 <Route path="/learn" element={<Learn />} />
                 <Route path="/learn/:id" element={<GuidePage />} />
                 <Route path="/account" element={<Account />} />

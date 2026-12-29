@@ -287,7 +287,7 @@ async function runRead(sb: SupabaseClient, name: string, args: any): Promise<unk
 // ─── Action implementations (run only after the admin confirms) ─────────────
 function describe(name: string, a: any): string {
   if (INTEL_ACTION_NAMES.has(name)) return describeIntel(name, a);
-  if (SEND_ACTION_NAMES.has(name)) return describeSend(name, a);
+  if (SEND_ACTION_NAMES.has(name)) return describeSend(a);
   switch (name) {
     case "set_auto_scraper": return `Turn scheduled scraping ${a.enabled ? "ON" : "OFF"}`;
     case "set_ai_budget": return `Set daily limits: ${[a.daily_ai_calls && `${a.daily_ai_calls} AI calls`, a.daily_firecrawl_calls && `${a.daily_firecrawl_calls} Firecrawl calls`, a.enabled === false && "limits off"].filter(Boolean).join(", ") || "no change"}`;
@@ -328,7 +328,7 @@ async function upsertConfig(sb: SupabaseClient, key: string, value: unknown, use
 
 async function runAction(sb: SupabaseClient, name: string, a: any, auth: string, userId: string): Promise<unknown> {
   if (INTEL_ACTION_NAMES.has(name)) return await runIntelAction(sb, name, a, userId, async (doc) => { const [pdf, docx] = await Promise.all([toPdf(doc, null), toDocx(doc, null)]); return { pdf, docx }; });
-  if (SEND_ACTION_NAMES.has(name)) return await runSend(sb, name, a, (id) => callFunction("notify-event", { event: "member_send", id }, auth), () => callFunction("crypto-alerts", { action: "ticker" }, auth));
+  if (SEND_ACTION_NAMES.has(name)) return await runSend(sb, a, (id) => callFunction("notify-event", { event: "member_send", id }, auth));
   switch (name) {
     case "set_auto_scraper":
       await upsertConfig(sb, "auto_scraper_enabled", { enabled: a.enabled === true }, userId);
@@ -466,7 +466,7 @@ Deno.serve(async (req) => {
       { role: "system", content: `${cio ? CIO_BRIEF : expert ? EXPERT_BRIEF + DESK_BRIEF + INTEL_BRIEF + OFFICIAL_BRIEF + XRAY_BRIEF + LAB_BRIEF + AFRICA_BRIEF + CIO_NOTE + SEND_BRIEF : PLAYBOOK}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}` },
       ...history,
     ];
-    const all = [...READ_TOOLS, ...ACTION_TOOLS], every = [...EXPERT_TOOLS, ...DESK_TOOLS, ...INTEL_TOOLS, ...OFFICIAL_TOOLS, ...XRAY_TOOLS, ...LAB_TOOLS, ...AFRICA_TOOLS, ...CIO_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))], tools = cio ? every.filter((t) => CIO_USES.has(t.function.name)) : expert ? every : all.filter((t) => t.function.name !== "send_signal"), allowed = new Set(tools.map((t) => t.function.name));
+    const all = [...READ_TOOLS, ...ACTION_TOOLS], every = [...EXPERT_TOOLS, ...DESK_TOOLS, ...INTEL_TOOLS, ...OFFICIAL_TOOLS, ...XRAY_TOOLS, ...LAB_TOOLS, ...AFRICA_TOOLS, ...CIO_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))], tools = cio ? every.filter((t) => CIO_USES.has(t.function.name)) : expert ? every : all, allowed = new Set(tools.map((t) => t.function.name));
     const session = new ExpertSession(sb, auth, caller.userId);
     for (const m of history) session.meet(m.content);
     const conversation = /^[0-9a-f-]{36}$/i.test(String(body?.conversation_id)) ? String(body.conversation_id) : null, desk = new Desk(sb, auth, caller.userId, session, conversation), chief = new CioDesk(sb, caller.userId, session), lab = new LabDesk(sb, caller.userId, session), intel = new OpportunityDesk(sb, caller.userId, session, conversation, (c) => challenge(c)), xray = new XrayDesk(session, (doc, kind, title, n) => desk.saveDoc(doc, kind, title, n), { valuation: (n) => lab.valuation(n), challenge: (c) => challenge(c), keep: (x, view, id) => lab.keep(x, view, id) });
@@ -508,13 +508,19 @@ Deno.serve(async (req) => {
           } else if (SEND_ACTION_NAMES.has(name)) {
             // Checked before the administrator is asked: a refusal goes back to the agent, and the card says exactly who gets what.
             try {
-              if (name === "send_signal" && !researched) throw new Error("Do the analysis first in this answer, with your live tools, then propose the signal with the evidence you found.");
-              const unknown = name === "send_signal" && Array.isArray(args.evidence) ? args.evidence.find((e: any) => !session.knows(String(e?.url ?? "").trim())) : null;
-              if (unknown) throw new Error(`No tool returned this address in this answer: ${String(unknown.url).slice(0, 200)}. Use the address of a page your tools gave you.`);
-              const p = await proposeSend(sb, name, args, () => callFunction("crypto-alerts", { action: "ticker" }, auth)), id = `p${proposals.length + 1}`;
+              const p = await proposeSend(sb, args), id = `p${proposals.length + 1}`;
               proposals.push({ id, tool: name, args: p.args, summary: p.summary });
               result = { status: "awaiting_admin_confirmation", proposal_id: id, note: "Not sent yet. The admin sees a Confirm card with who gets it and what it says." };
             } catch (e) { result = { error: (e as Error).message, note: "Nothing was proposed." }; }
+          } else if (name === "scan_market" || name === "prepare_alert") {
+            activity.push(name); steps_done.push(sendLabel(name)!); await save({ progress: steps_done.slice(-40) });
+            try {
+              if (name === "prepare_alert" && !researched) throw new Error("Study the coin first in this answer, with your live tools, then start the alert.");
+              const news = (Array.isArray(args.reported) ? args.reported : []).filter((r: any) => session.knows(String(r?.url ?? "").trim()));
+              result = await callFunction("market-alerts", name === "scan_market" ? { action: "scan" } : { action: "start", coin: String(args.coin ?? ""), reported: news, by: caller.userId }, name === "scan_market" ? auth : `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`);
+              if (result?.id) result = { started: true, alert_id: result.id, coin: result.name, raised_because: result.triggers, news_included: news.length, note: "Being drafted, revised and checked by the CIO. It will be under Market alerts in two to four minutes. Nobody receives it unless the administrator approves it." };
+            } catch (e) { result = { error: (e as Error).message }; }
+            if (result?.error) steps_done[steps_done.length - 1] += ": not available";
           } else if (ACTION_NAMES.has(name)) {
             const id = `p${proposals.length + 1}`;
             proposals.push({ id, tool: name, args, summary: describe(name, args) });

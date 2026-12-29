@@ -48,7 +48,7 @@ function Password() {
   return (
     <>
       <div><h1 className="display text-2xl font-bold">{forgot ? "Reset your password" : "Sign in"}</h1>
-        <p className="mt-1 text-muted-foreground">{forgot ? "We'll email you a link." : "See your signals and reports."}</p></div>
+        <p className="mt-1 text-muted-foreground">{forgot ? "We'll email you a link." : "See your alerts and reports."}</p></div>
       <form onSubmit={submit} className="space-y-4">
         <div className="space-y-1.5"><Label htmlFor="si-email">Email address</Label><Input id="si-email" type="email" inputMode="email" autoComplete="username" autoCapitalize="none" required className="h-12 text-base" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
         {!forgot && <div className="space-y-1.5"><Label htmlFor="si-pass">Password</Label><Input id="si-pass" type="password" autoComplete="current-password" required className="h-12 text-base" value={password} onChange={(e) => setPassword(e.target.value)} /></div>}

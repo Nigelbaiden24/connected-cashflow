@@ -24,7 +24,7 @@ export default function Account() {
       {state === "yes" ? <><div className="fp-card flex items-center gap-4 p-5"><span aria-hidden="true" className="display flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-blue-800 text-xl font-bold text-white">{(session?.user.email ?? "?")[0].toUpperCase()}</span><p className="min-w-0"><span className="block text-sm text-muted-foreground">Signed in as</span><span className="block break-all font-medium">{session?.user.email}</span></p></div>
       <Group>
         <Row to="/investor/notifications" icon={Bell} label="Notifications" />
-        <Row to="/investor/crypto-alerts/settings" icon={SlidersHorizontal} label="Signal settings" detail="Coins you watch, types of signal and quiet hours" />
+        <Row to="/investor/crypto-alerts/settings" icon={SlidersHorizontal} label="Alert settings" detail="Coins you watch, email, texts and quiet hours" />
         <Row icon={LogOut} label={busy ? "Signing out…" : "Sign out"} disabled={busy} onClick={async () => { setBusy(true); await signOut(); setBusy(false); }} />
       </Group></> : <Group><Row to="/sign-in" icon={LogIn} label="Sign in" /></Group>}
       {INSTALL_PAGE && !isAppMode && <Group><Row to={INSTALL_PAGE} icon={Download} label="Get the app" detail="Put FlowPulse on this device, with no app store" /></Group>}
@@ -72,7 +72,7 @@ export function Notifications() {
       <Title>Notifications</Title>
       <Group><div className={line}><div><Label htmlFor="n-device" className="text-base">On this device</Label><p className="text-sm text-muted-foreground">{help}</p></div><Switch id="n-device" checked={push.state === "on"} disabled={busy || push.state === "checking" || push.state === "blocked" || push.state === "unavailable"} onCheckedChange={toggle} /></div></Group>
       <Group title="Tell me about" note="You can use everything in FlowPulse without notifications.">
-        <Row to="/investor/crypto-alerts/settings" label="Signals" detail="Choose coins, levels and quiet hours" />
+        <Row to="/investor/crypto-alerts/settings" label="Alerts" detail="Choose coins, email, texts and quiet hours" />
         {([["research", "New research reports"], ["account", "Messages about my account"]] as const).map(([k, label]) => <div key={k} className={line}><Label htmlFor={`n-${k}`} className="text-base">{label}</Label><Switch id={`n-${k}`} disabled={!prefs.data || save.isPending} checked={!!prefs.data?.[k]} onCheckedChange={(v) => save.mutate({ [k]: v })} /></div>)}
       </Group>
       {push.state === "on" && <Button variant="outline" className="h-12 w-full" disabled={busy} onClick={test}>Send a test notification</Button>}

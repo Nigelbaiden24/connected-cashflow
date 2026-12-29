@@ -6,6 +6,7 @@ import { isNativeApp, openExternal } from "@/lib/native";
 import { money, SEVERITY, useAlerts, useCoins, useRunning, useWatch, useWatched, when, type AlertRow } from "@/alerts/data";
 import { DISCLAIMER } from "@/alerts/parts";
 import { useOpened, useSent, type SentItem } from "../sends";
+import { DeskAlert } from "../DeskAlert";
 import { useTicker, weekReading } from "../ticker";
 import { CoinBadge, DOWN, Pill, RangeBar, UP } from "../visuals";
 import { Choices, Empty, Heading, Loading, Problem, Screen, Title } from "../ui";
@@ -14,7 +15,7 @@ type Show = "all" | "mine" | "move" | "high" | "low" | "volume";
 const SHOW = [["all", "All"], ["mine", "My coins"], ["move", "Price moves"], ["high", "New highs"], ["low", "New lows"], ["volume", "Volume"]] as const;
 const DAY = (s: string) => { const d = new Date(s), t = new Date(), y = new Date(Date.now() - 86_400_000); return d.toDateString() === t.toDateString() ? "Today" : d.toDateString() === y.toDateString() ? "Yesterday" : d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }); };
 
-/** The member's signals. Each says what happened to a price, with its working. None says what to do about it. */
+/** The member's market alerts. Each says what happened to a price, with its working. None says what to do about it. */
 export default function Signals() {
   const [show, setShow] = useState<Show>("all"), [limit, setLimit] = useState(25);
   const { data: watched = [] } = useWatched(), { data: running } = useRunning(), coins = useCoins();
@@ -23,14 +24,14 @@ export default function Signals() {
   const days = rows.reduce((m, a) => m.set(DAY(a.created_at), [...(m.get(DAY(a.created_at)) ?? []), a]), new Map<string, AlertRow[]>());
   return (
     <Screen>
-      <div className="flex items-start justify-between gap-3"><Title sub="What prices have done, and the figures behind it.">Signals</Title><Link to="/investor/crypto-alerts/settings" aria-label="Signal settings" className="fp-card fp-press flex h-12 w-12 shrink-0 items-center justify-center"><SlidersHorizontal className="h-5 w-5" /></Link></div>
+      <div className="flex items-start justify-between gap-3"><Title sub="What prices have done, and the figures behind it.">Market alerts</Title><Link to="/investor/crypto-alerts/settings" aria-label="Alert settings" className="fp-card fp-press flex h-12 w-12 shrink-0 items-center justify-center"><SlidersHorizontal className="h-5 w-5" /></Link></div>
       <Sent />
       <Watching watched={watched} />
-      <section><Heading>Latest</Heading>
-        {running === false && <p role="status" className="mb-3 rounded-2xl border border-amber-300/30 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">Live checking is switched off, so no new signals will arrive for now.</p>}
+      <section><Heading>Price checks</Heading>
+        {running === false && <p role="status" className="mb-3 rounded-2xl border border-amber-300/30 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">Live checking is switched off, so no new price alerts will arrive for now.</p>}
         <div className="mb-4"><Choices label="Show" value={show} onChange={(v) => { setShow(v); setLimit(25); }} options={SHOW} /></div>
-        {q.isLoading && !(mine && !watched.length) ? <Loading label="Loading signals" /> : q.isError ? <Problem text="Your signals couldn't be loaded." retry={() => void q.refetch()} /> : !rows.length
-          ? <Empty icon={mine && !watched.length ? Star : Radio} title={mine && !watched.length ? "You aren't watching any coins yet" : "Nothing here yet"}>{mine && !watched.length ? "Tap the star beside a coin above to watch it." : "A signal appears when a price or trading volume crosses a set level."}</Empty>
+        {q.isLoading && !(mine && !watched.length) ? <Loading label="Loading alerts" /> : q.isError ? <Problem text="Your alerts couldn't be loaded." retry={() => void q.refetch()} /> : !rows.length
+          ? <Empty icon={mine && !watched.length ? Star : Radio} title={mine && !watched.length ? "You aren't watching any coins yet" : "Nothing here yet"}>{mine && !watched.length ? "Tap the star beside a coin above to watch it." : "An alert appears when a price or trading volume crosses a set level."}</Empty>
           : <div className="space-y-6">{[...days].map(([day, list]) => <section key={day}><h3 className="mb-2 text-sm font-semibold text-muted-foreground">{day}</h3><ul className="space-y-3">{list.map((a) => <Card key={a.id} a={a} symbol={names.get(a.asset_id)?.symbol ?? a.asset_id.toUpperCase()} />)}</ul></section>)}</div>}
         {rows.length >= limit && limit < 500 && <Button variant="outline" className="mt-4 h-12 w-full" onClick={() => setLimit((n) => n + 25)}>Show more</Button>}</section>
       <p className="text-sm leading-relaxed text-muted-foreground">{DISCLAIMER}</p>
@@ -38,16 +39,16 @@ export default function Signals() {
   );
 }
 
-/** Signals an administrator sent to this member, newest first. Three show until the member asks for the rest. */
+/** Market alerts an administrator approved and sent to this member, newest first. Three show until the member asks for the rest. */
 function Sent() {
   const { data = [], isError, refetch } = useSent(), [params] = useSearchParams(), wanted = params.get("sent"), [all, setAll] = useState(false);
   const signals = data.filter((s) => s.kind === "signal"), shown = all || signals.findIndex((s) => s.id === wanted) > 2 ? signals : signals.slice(0, 3);
   useOpened(shown);
-  if (isError) return <Problem text="Signals sent to you couldn't be loaded." retry={() => void refetch()} />;
+  if (isError) return <Problem text="Alerts sent to you couldn't be loaded." retry={() => void refetch()} />;
   if (!signals.length) return null;
   return (
     <section><Heading>From our research desk</Heading>
-      <ul className="space-y-3">{shown.map((s) => <SentCard key={s.id} s={s} open={s.id === wanted} />)}</ul>
+      <ul className="space-y-3">{shown.map((s) => s.alert ? <DeskAlert key={s.id} s={s} a={s.alert} open={s.id === wanted} /> : <SentCard key={s.id} s={s} open={s.id === wanted} />)}</ul>
       {signals.length > shown.length && <Button variant="outline" className="mt-4 h-12 w-full" onClick={() => setAll(true)}>Show all {signals.length}</Button>}</section>
   );
 }

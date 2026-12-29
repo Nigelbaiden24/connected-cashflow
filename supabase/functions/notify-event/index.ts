@@ -21,7 +21,7 @@ const money = (n: number, currency = "GBP") => new Intl.NumberFormat("en-GB", { 
 
 /** Tells the people a signal or report was sent to. Once only, and only those who allow that kind of notification. */
 async function memberSend(sb: any, id: string, sentBy: string | null): Promise<Response> {
-  const { data: s, error } = await sb.from("member_sends").update({ notified_at: new Date().toISOString() }).eq("id", id).eq("notify", true).is("notified_at", null).is("recalled_at", null).select("id,kind,title,body,report_id").maybeSingle();
+  const { data: s, error } = await sb.from("member_sends").update({ notified_at: new Date().toISOString() }).eq("id", id).eq("notify", true).is("notified_at", null).is("recalled_at", null).select("id,kind,title,body,report_id,alert").maybeSingle();
   if (error) throw error;
   if (!s) return json({ ok: true, notified: 0, skipped: "Already notified, taken back, or no notification was asked for" });
   const people: string[] = [];
@@ -44,7 +44,7 @@ async function memberSend(sb: any, id: string, sentBy: string | null): Promise<R
   for (const [why, users] of held) await note(users, why);
   if (!send.length) return json({ ok: true, notified: 0, targeted: 0, skipped: people.length });
   const r = await sendPush(sb, {
-    topic: signal ? "crypto" : "research", title: signal ? s.title : "A report has been added to your account", body: signal ? s.body.slice(0, 180) : s.title,
+    topic: signal ? "crypto" : "research", title: signal ? s.title : "A report has been added to your account", body: signal ? String(s.alert?.push ?? s.body).slice(0, 180) : s.title,
     route: signal ? `/investor/crypto-alerts?sent=${s.id}` : `/investor/crypto-research?report=${s.report_id}`, data: { send_id: s.id }, ttl: 6 * 3600,
   }, { userIds: send, ignorePreferences: true }, sentBy);
   const went = r.ok && r.notificationIds.length > 0;

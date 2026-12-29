@@ -24,7 +24,7 @@ function Invite() {
   if (!open) return null;
   return (
     <aside aria-labelledby="pi-title" className="fixed inset-x-3 z-40 mx-auto max-w-md rounded-3xl border border-white/10 bg-[#13233f] p-5 shadow-2xl" style={{ bottom: "calc(5.25rem + env(safe-area-inset-bottom))" }}>
-      <h2 id="pi-title" className="flex items-center gap-2 font-semibold"><BellRing className="h-5 w-5 text-primary" aria-hidden="true" />Get signals on this device?</h2>
+      <h2 id="pi-title" className="flex items-center gap-2 font-semibold"><BellRing className="h-5 w-5 text-primary" aria-hidden="true" />Get alerts on this device?</h2>
       <p className="mt-1 text-sm text-muted-foreground">We'll notify you about the coins and price moves you choose. You can turn this off at any time.</p>
       <div className="mt-4 flex gap-2">
         <Button className="h-11 flex-1" disabled={busy} onClick={async () => { setBusy(true); try { await push.turnOn(); } finally { setBusy(false); close(); } }}>Turn on</Button>

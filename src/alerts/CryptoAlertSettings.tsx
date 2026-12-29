@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Button, Input, Label, Switch, WORD } from "./host";
 import { KINDS, SEVERITY, useCoins, usePreferences, useSavePreferences, type Preferences } from "./data";
 import { Page, WatchButton } from "./parts";
+import { Channels } from "./Channels";
 
 export default function CryptoAlertSettings() {
   const saved = usePreferences(), save = useSavePreferences(), { data: coins = [] } = useCoins();
@@ -15,6 +16,7 @@ export default function CryptoAlertSettings() {
     <Page back title={`${WORD[0].toUpperCase()}${WORD.slice(1)} settings`} intro={`These choices control notifications. Every ${WORD} can still be read in the app.`}>
       <section className="rounded-xl border bg-card p-4"><h2 className="font-semibold">Coins you watch</h2>
         <ul className="mt-2 divide-y">{coins.map((c) => <li key={c.id} className="flex items-center justify-between"><span>{c.name} <span className="text-muted-foreground">{c.symbol}</span></span><WatchButton asset={c.id} name={c.name} /></li>)}</ul></section>
+      <Channels />
       <form className="space-y-6 rounded-xl border bg-card p-4" onSubmit={(e) => { e.preventDefault(); save.mutate(p); }}>
         <div className="flex items-center justify-between gap-4"><div><Label htmlFor="as-push">Send me notifications</Label><p className="text-sm text-muted-foreground">Also allow notifications on this device under <Link to="/investor/notifications" className="text-primary underline">Notifications</Link>.</p></div><Switch id="as-push" checked={p.push} onCheckedChange={(push: boolean) => set({ push })} /></div>
         <fieldset><legend className="mb-2 text-sm font-medium">What to tell me about</legend><div className="grid gap-1 sm:grid-cols-2">{KINDS.map((k) => (

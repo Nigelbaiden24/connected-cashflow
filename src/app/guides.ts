@@ -14,7 +14,7 @@ export const GUIDES: Guide[] = [
     { title: "If it has happened", text: ["Contact your bank straight away, using the number on your card, then report it to the police. Be careful of anyone who offers to recover your money for a fee. That is often the same scam again."] } ] },
   { id: "volatility", title: "Why prices move so much", summary: "What volatility means for you", sections: [
     { title: "Large moves are normal", text: ["Falls of more than half have happened several times, even among the largest coins. Smaller coins often move further, and some have lost all their value."] },
-    { title: "What moves prices", text: ["News, changes in the law, problems at an exchange, large holders buying or selling, and borrowed money being called in can all play a part. Often nobody can say for certain, which is why our signals state what happened and what isn't known."] },
+    { title: "What moves prices", text: ["News, changes in the law, problems at an exchange, large holders buying or selling, and borrowed money being called in can all play a part. Often nobody can say for certain, which is why our alerts state what happened and what isn't known."] },
     { title: "Percentages can mislead", text: ["After a 50% fall, a price must rise 100% to get back to where it began."] } ] },
   { id: "wallets", title: "Exchanges and wallets", summary: "Who holds the coins, and what can go wrong", sections: [
     { title: "On an exchange", text: ["The company holds the coins for you. If it fails, is hacked or freezes withdrawals, you could wait a long time or lose them."] },
@@ -25,8 +25,10 @@ export const GUIDES: Guide[] = [
     { title: "Income", text: ["Coins received from work, mining or staking can be taxed as income."] },
     { title: "Records", text: ["Keep the date, type and number of coins, value in pounds, and fees for every transaction. Exchanges may not keep them for you."] },
     { title: "Get the current rules", text: ["Rates and allowances change. See gov.uk or ask a qualified tax adviser about your own position."] } ] },
-  { id: "reading-signals", title: "How to read a signal", summary: "What our signals say, and what they don't", sections: [
-    { title: "What they are", text: ["A signal says that a price or trading volume crossed a level set in advance, with the calculation, the source and the time. The same rules apply to every coin, whether it rises or falls."] },
-    { title: "What they aren't", text: ["A signal isn't a prediction, and it isn't an instruction to buy or sell. By the time you read it, the price may have changed again."] },
-    { title: "High, low and volume", text: ["A new high or low compares the price with a stated earlier period. A volume signal means more was traded than usual. It doesn't say who was trading or why."] } ] },
+  { id: "reading-signals", title: "How to read a market alert", summary: "What our alerts say, and what they don't", sections: [
+    { title: "What they are", text: ["A market alert says that something measurable and unusual has happened to a coin, with the figures, their sources and the time. The same rules decide what counts as unusual for every coin, whether it rises or falls."] },
+    { title: "What they aren't", text: ["An alert isn't a prediction, and it isn't an instruction to buy or sell. By the time you read it, the price may have changed again."] },
+    { title: "High, low and volume", text: ["A new high or low compares the price with a stated earlier period. A volume alert means more was traded than usual. It doesn't say who was trading or why."] },
+    { title: "Signs of demand and pressure", text: ["Alerts from our research desk show the readings that point each way, with the usual limit of each. A longer list on one side doesn't mean the price will go that way."] },
+    { title: "Levels and similar days", text: ["Levels are places the price has been, or the range that option prices imply. They aren't targets. Similar days show what followed in the past, often from only a few cases, and the next one can be different."] } ] },
 ];
