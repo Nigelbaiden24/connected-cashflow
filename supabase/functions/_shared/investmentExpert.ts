@@ -150,6 +150,9 @@ export class ExpertSession {
   /** Text of a page already opened in this request, or null. */
   pageText(u: string): string | null { return this.pages.get(this.key(u))?.text ?? null; }
 
+  /** Whether an address came from a tool or the conversation, and wasn't made up. */
+  knows(u: string) { return this.met.has(this.key(u)); }
+
   /** Facts already looked up in this request for one share or coin, or null. */
   looked_up(kind: "stock" | "crypto", code: string) { return this.found.get(`${kind}:${code.toLowerCase()}`) ?? null; }
 

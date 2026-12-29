@@ -1,6 +1,6 @@
 // Research reports for the public Reports page and the investor platform.
 // Full report content is for subscribers only: admins, or users with an
-// active Investor subscription. Everyone else gets the front-page details
+// active Investor subscription, and for anyone an administrator sent that report to. Everyone else gets the front-page details
 // (title, ticker, conviction, tags), a one-sentence teaser and the report's
 // own picture, so the paywall can show enough to interest them.
 // GET ?thumb=<report id> gives a small copy of that picture. The originals are about 1.2 MB each, too big for a list.
@@ -80,24 +80,27 @@ Deno.serve(async (req) => {
     })();
 
     // Who is asking, and may they read full reports?
+    const sent = new Map<string, { at: string; note: string }>();
     const viewerCheck: Promise<{ signed_in: boolean; can_read: boolean }> = (async () => {
       if (!looksLikeUser) return { signed_in: false, can_read: false };
       const { data } = await admin.auth.getUser(token).catch(() => ({ data: null as any }));
       const uid = data?.user?.id;
       if (!uid) return { signed_in: false, can_read: false };
-      const [role, sub] = await Promise.all([
+      const [role, sub, given] = await Promise.all([
         admin.from("user_roles").select("role").eq("user_id", uid).eq("role", "admin").maybeSingle(),
         admin.from("subscriptions").select("id").eq("user_id", uid)
           .in("status", ["active", "trialing", "past_due"]).gt("current_period_end", new Date().toISOString())
           .in("platform", ["investor", "both", "all"]).limit(1).maybeSingle(),
+        admin.from("member_send_recipients").select("member_sends!inner(report_id,body,created_at,kind,recalled_at)").eq("user_id", uid).eq("member_sends.kind", "report").is("member_sends.recalled_at", null).limit(1000),
       ]);
+      for (const g of (given.data ?? []) as any[]) { const s = g.member_sends, had = sent.get(s.report_id); if (!had || had.at < s.created_at) sent.set(s.report_id, { at: s.created_at, note: s.body }); }
       return { signed_in: true, can_read: !!role.data || !!sub.data };
     })();
 
     const reportId = typeof body.report_id === "string" ? body.report_id.trim() : "";
     if (reportId) {
       const viewer = await viewerCheck;
-      if (!viewer.can_read) {
+      if (!viewer.can_read && !sent.has(reportId)) {
         return json({
           error: viewer.signed_in ? "An active FlowPulse Investor subscription is required to read this report." : "Sign in with a FlowPulse Investor subscription to read this report.",
           code: viewer.signed_in ? "subscription_required" : "sign_in_required",
@@ -107,7 +110,7 @@ Deno.serve(async (req) => {
       const { data: report, error } = await admin
         .from("generated_research_reports")
         .select("id, title, asset_type, ticker, pages, html_content, author_name, report_date, ai_score, sources, hero_image_url, excerpt")
-        .eq("id", reportId).eq("status", "promoted").maybeSingle();
+        .eq("id", reportId).in("status", sent.has(reportId) ? ["promoted", "draft"] : ["promoted"]).maybeSingle();
       if (error) throw error;
       return json({ report, viewer });
     }
@@ -121,18 +124,19 @@ Deno.serve(async (req) => {
     ]);
     if (poolError) throw poolError;
     const onShow = selectLibrary((everything ?? []) as any[], parseRules(config?.value)).map((r) => r.id).slice(0, limit);
+    const viewer = await viewerCheck;
+    // Reports sent to this member are always in their list, even one that isn't on show to others.
+    for (const id of sent.keys()) if (!onShow.includes(id)) onShow.push(id);
 
     // A list carries front-page details only. Reading every report's pages here made the list slow.
     const baseCols = "id, asset_type, title, slug, ticker, excerpt, ai_score, ai_tags, reading_time_minutes, author_name, page_count, report_date, promoted_at, created_at, hero_image_url";
     const query = (cols: string, ids: string[]) => admin
       .from("generated_research_reports")
       .select(cols)
-      .eq("status", "promoted")
+      .in("status", ["promoted", "draft"]).in("asset_type", assetTypes.length ? assetTypes : ["stock", "crypto"])
       .in("id", ids);
 
-    const viewer = await viewerCheck;
-    const canRead = viewer.can_read;
-    const includeFull = includeFullReports && canRead;
+    const includeFull = includeFullReports && viewer.can_read;
     // The ids travel in the address, so ask for a hundred at a time.
     const parts = await Promise.all(Array.from({ length: Math.ceil(onShow.length / 100) }, (_, i) =>
       query(includeFull ? `${baseCols}, html_content, sources, pages` : baseCols, onShow.slice(i * 100, i * 100 + 100))));
@@ -142,6 +146,7 @@ Deno.serve(async (req) => {
 
     const place = new Map(onShow.map((id, i) => [id, i]));
     const reports = data.sort((a: any, b: any) => place.get(a.id)! - place.get(b.id)!).map((report: any) => {
+      const given = sent.get(report.id), canRead = viewer.can_read || !!given;
       const pages = Array.isArray(report.pages) ? report.pages : [];
       const firstPage = pages[0] ?? {};
       return {
@@ -153,6 +158,7 @@ Deno.serve(async (req) => {
         excerpt: canRead ? report.excerpt : null,
         teaser: canRead ? null : teaserOf(report.excerpt),
         locked: !canRead,
+        sent_at: given?.at ?? null, sent_note: given?.note || null,
         hero_image_url: report.hero_image_url,
         thumbnail_url: String(report.hero_image_url ?? "").startsWith(publicFile("")) ? `${Deno.env.get("SUPABASE_URL")}/functions/v1/public-research-previews?thumb=${report.id}` : null,
         html_content: includeFull ? report.html_content : "",

@@ -5,9 +5,11 @@
 //   reports_published      ids = [...]                          → one summary notification
 //   deal_published         id = opportunity_products.id         → users following deals (and that category)
 //   portfolio_review_delivered  id = portfolio_review_requests.id → the client
+//   member_send            id = member_sends.id                 → the people it was sent to who allow notifications
 //   portfolio_message      id = portfolio_review_requests.id    → the client (analyst replied)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { identify } from "../_shared/guard.ts";
+import { inQuietHours } from "../_shared/cryptoAlerts/engine.ts";
 import { type PushMessage, type PushTarget, sendPush } from "../_shared/push.ts";
 
 const corsHeaders = {
@@ -16,6 +18,39 @@ const corsHeaders = {
 };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const money = (n: number, currency = "GBP") => new Intl.NumberFormat("en-GB", { style: "currency", currency, maximumFractionDigits: 0, notation: n >= 10_000_000 ? "compact" : "standard" }).format(n);
+
+/** Tells the people a signal or report was sent to. Once only, and only those who allow that kind of notification. */
+async function memberSend(sb: any, id: string, sentBy: string | null): Promise<Response> {
+  const { data: s, error } = await sb.from("member_sends").update({ notified_at: new Date().toISOString() }).eq("id", id).eq("notify", true).is("notified_at", null).is("recalled_at", null).select("id,kind,title,body,report_id").maybeSingle();
+  if (error) throw error;
+  if (!s) return json({ ok: true, notified: 0, skipped: "Already notified, taken back, or no notification was asked for" });
+  const people: string[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from("member_send_recipients").select("user_id").eq("send_id", id).order("user_id").range(from, from + 999);
+    if (error) throw error;
+    people.push(...data.map((r: any) => r.user_id)); if (data.length < 1000) break;
+  }
+  const signal = s.kind === "signal", send: string[] = [], held = new Map<string, string[]>();
+  for (let i = 0; i < people.length; i += 200) {
+    const some = people.slice(i, i + 200), of = async (table: string) => { const { data, error } = await sb.from(table).select("*").in("user_id", some); if (error) throw error; return new Map<string, any>(data.map((r: any) => [r.user_id, r])); };
+    const [general, signals] = await Promise.all([of("notification_preferences"), signal ? of("crypto_alert_preferences") : new Map<string, any>()]);
+    for (const u of some) {
+      const g = general.get(u), c = signals.get(u);
+      const why = g?.push_enabled === false || (signal ? !c?.push : g?.research === false) ? "notifications off" : signal && inQuietHours(c, Date.now()) ? "quiet hours" : null;
+      if (why) held.set(why, [...(held.get(why) ?? []), u]); else send.push(u);
+    }
+  }
+  const note = async (users: string[], notification: string) => { for (let i = 0; i < users.length; i += 200) await sb.from("member_send_recipients").update({ notification }).eq("send_id", id).in("user_id", users.slice(i, i + 200)); };
+  for (const [why, users] of held) await note(users, why);
+  if (!send.length) return json({ ok: true, notified: 0, targeted: 0, skipped: people.length });
+  const r = await sendPush(sb, {
+    topic: signal ? "crypto" : "research", title: signal ? s.title : "A report has been added to your account", body: signal ? s.body.slice(0, 180) : s.title,
+    route: signal ? `/investor/crypto-alerts?sent=${s.id}` : `/investor/crypto-research?report=${s.report_id}`, data: { send_id: s.id }, ttl: 6 * 3600,
+  }, { userIds: send, ignorePreferences: true }, sentBy);
+  const went = r.ok && r.notificationIds.length > 0;
+  await note(send, went ? "sent" : "failed");
+  return json({ ok: r.ok, notified: went ? send.length : 0, targeted: send.length, skipped: people.length - send.length, error: went ? undefined : r.error ?? "No phone or browser could be reached" }, r.ok ? 200 : 502);
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -26,6 +61,7 @@ Deno.serve(async (req) => {
   const sentBy = caller.kind === "admin" ? caller.userId : null;
 
   try {
+    if (body.event === "member_send") return await memberSend(sb, String(body.id ?? ""), sentBy);
     let msg: PushMessage | null = null;
     let target: PushTarget = {};
     let dedupe = true;

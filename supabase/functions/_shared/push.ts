@@ -13,6 +13,8 @@ export interface PushMessage {
   route?: string;
   data?: Record<string, unknown>;
   imageUrl?: string;
+  /** Seconds a phone that is off may still receive it. */
+  ttl?: number;
 }
 
 export interface PushTarget {
@@ -101,7 +103,7 @@ export async function sendPush(sb: any, msg: PushMessage, target: PushTarget = {
       ...(msg.imageUrl ? { big_picture: msg.imageUrl, ios_attachments: { image: msg.imageUrl }, chrome_web_image: msg.imageUrl } : {}),
       ios_badgeType: "Increase",
       ios_badgeCount: 1,
-      ttl: msg.topic === "crypto" ? 1800 : msg.topic === "market" ? 6 * 3600 : 3 * 86400,
+      ttl: msg.ttl ?? (msg.topic === "crypto" ? 1800 : msg.topic === "market" ? 6 * 3600 : 3 * 86400),
       priority: msg.topic === "portfolio" || msg.topic === "crypto" || msg.topic === "test" ? 10 : 5,
     };
     try {

@@ -18,7 +18,7 @@ export const PWAInstallPrompt = () => {
     const t = setTimeout(() => setOpen(true), 5000);
     return () => clearTimeout(t);
   }, []);
-  if (!open || installed || !(canInstall || apple) || /^\/(install|admin|login)/.test(pathname)) return null;
+  if (!open || installed || !(canInstall || apple) || /^\/(install|admin|login|sign-in|reset-password|access|investor\/crypto-alerts)/.test(pathname)) return null;
   const close = () => { try { localStorage.setItem(KEY, String(Date.now())); } catch { /* storage unavailable */ } setOpen(false); };
   return (
     <aside aria-label="Get the app" className="fixed inset-x-3 z-[55] flex items-center gap-3 rounded-2xl border bg-card p-3 shadow-2xl md:left-auto md:right-4 md:w-96" style={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}>

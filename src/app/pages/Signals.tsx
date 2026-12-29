@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, BarChart3, ChevronDown, Radio, SlidersHorizontal, Star } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { SEVERITY, useAlerts, useCoins, useRunning, useWatch, useWatched, when, type AlertRow } from "@/alerts/data";
+import { isNativeApp, openExternal } from "@/lib/native";
+import { money, SEVERITY, useAlerts, useCoins, useRunning, useWatch, useWatched, when, type AlertRow } from "@/alerts/data";
 import { DISCLAIMER } from "@/alerts/parts";
+import { useOpened, useSent, type SentItem } from "../sends";
 import { useTicker, weekReading } from "../ticker";
 import { CoinBadge, DOWN, Pill, RangeBar, UP } from "../visuals";
 import { Choices, Empty, Heading, Loading, Problem, Screen, Title } from "../ui";
@@ -22,6 +24,7 @@ export default function Signals() {
   return (
     <Screen>
       <div className="flex items-start justify-between gap-3"><Title sub="What prices have done, and the figures behind it.">Signals</Title><Link to="/investor/crypto-alerts/settings" aria-label="Signal settings" className="fp-card fp-press flex h-12 w-12 shrink-0 items-center justify-center"><SlidersHorizontal className="h-5 w-5" /></Link></div>
+      <Sent />
       <Watching watched={watched} />
       <section><Heading>Latest</Heading>
         {running === false && <p role="status" className="mb-3 rounded-2xl border border-amber-300/30 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">Live checking is switched off, so no new signals will arrive for now.</p>}
@@ -32,6 +35,37 @@ export default function Signals() {
         {rows.length >= limit && limit < 500 && <Button variant="outline" className="mt-4 h-12 w-full" onClick={() => setLimit((n) => n + 25)}>Show more</Button>}</section>
       <p className="text-sm leading-relaxed text-muted-foreground">{DISCLAIMER}</p>
     </Screen>
+  );
+}
+
+/** Signals an administrator sent to this member, newest first. Three show until the member asks for the rest. */
+function Sent() {
+  const { data = [], isError, refetch } = useSent(), [params] = useSearchParams(), wanted = params.get("sent"), [all, setAll] = useState(false);
+  const signals = data.filter((s) => s.kind === "signal"), shown = all || signals.findIndex((s) => s.id === wanted) > 2 ? signals : signals.slice(0, 3);
+  useOpened(shown);
+  if (isError) return <Problem text="Signals sent to you couldn't be loaded." retry={() => void refetch()} />;
+  if (!signals.length) return null;
+  return (
+    <section><Heading>From our research desk</Heading>
+      <ul className="space-y-3">{shown.map((s) => <SentCard key={s.id} s={s} open={s.id === wanted} />)}</ul>
+      {signals.length > shown.length && <Button variant="outline" className="mt-4 h-12 w-full" onClick={() => setAll(true)}>Show all {signals.length}</Button>}</section>
+  );
+}
+
+function SentCard({ s, open }: { s: SentItem; open: boolean }) {
+  const card = useRef<HTMLLIElement>(null);
+  useEffect(() => { if (open) card.current?.scrollIntoView({ block: "center" }); }, [open]);
+  return (
+    <li ref={card} className={`fp-card relative overflow-hidden ${open ? "ring-2 ring-primary" : ""}`}><span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-primary" />
+      <div className="p-4 pl-5">
+        <div className="flex items-start gap-3">{s.asset ? <CoinBadge symbol={s.asset.symbol} size={44} /> : <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/15"><Radio className="h-5 w-5 text-primary" /></span>}
+          <div className="min-w-0 flex-1"><h3 className="font-semibold leading-snug">{s.title}</h3><p className="mt-1 flex flex-wrap gap-x-3 text-sm text-muted-foreground">{!s.opened && <span className="font-medium text-primary">New</span>}<time dateTime={s.created_at}>{when(s.created_at)}</time></p></div></div>
+        <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed text-foreground/85">{s.body}</p>
+        {s.asset?.gbp && s.asset.at ? <p className="mt-3 text-sm text-muted-foreground">{s.asset.name} was {money(Number(s.asset.gbp))} on {when(s.asset.at)}.</p> : null}
+      </div>
+      {s.evidence.length > 0 && <details open={open} className="group border-t border-white/[0.07] pl-5 pr-4 text-sm"><summary className="flex min-h-12 cursor-pointer list-none items-center justify-between text-primary">The evidence<ChevronDown aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-180" /></summary>
+        <ul className="space-y-3 pb-4 text-muted-foreground">{s.evidence.map((e, i) => <li key={i}>{e.text} <a href={e.url} target="_blank" rel="noopener noreferrer" className="break-all text-primary underline underline-offset-2" onClick={(x) => { if (isNativeApp) { x.preventDefault(); void openExternal(e.url); } }}>{new URL(e.url).hostname.replace(/^www\./, "")}</a></li>)}</ul></details>}
+    </li>
   );
 }
 

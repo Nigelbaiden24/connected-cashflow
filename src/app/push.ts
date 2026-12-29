@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { isNativeApp } from "@/lib/native";
 import { getPushPermission, onPushChange, requestPushPermission, setDevicePush, isDevicePushOn } from "@/lib/nativePush";
 import { useOneSignal } from "@/hooks/useOneSignal";
+import { WEB_PUSH } from "./host";
 
 export type PushState = "checking" | "on" | "off" | "blocked" | "unavailable";
 export interface Push { state: PushState; reason?: string; turnOn: () => Promise<boolean>; turnOff: () => Promise<void> }
@@ -25,5 +26,6 @@ function useWebPush(): Push {
   const state: PushState = !s.initialized ? "checking" : s.configError ? "unavailable" : s.permissionStatus === "denied" ? "blocked" : s.subscribed ? "on" : "off";
   return { state, reason: s.configError ?? undefined, turnOn: s.promptForPermission, turnOff: s.optOut };
 }
+const useNoPush = (): Push => ({ state: "unavailable", turnOn: async () => false, turnOff: async () => undefined });
 // Fixed for the life of the page, so the same hook is used on every render.
-export const usePush: () => Push = isNativeApp ? useNativePush : useWebPush;
+export const usePush: () => Push = isNativeApp ? useNativePush : WEB_PUSH ? useWebPush : useNoPush;

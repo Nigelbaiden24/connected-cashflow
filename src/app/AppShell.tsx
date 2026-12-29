@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } fr
 import { BookOpen, ChevronLeft, FileText, Home, Radio, User } from "lucide-react";
 import { PullToRefresh } from "@/components/native/NativeShell";
 import { tapFeedback } from "@/lib/native";
+import { EMBEDDED, LOGO } from "./host";
 import { rememberPath } from "./mode";
 import { PushInvite } from "./PushInvite";
 
@@ -28,7 +29,7 @@ export function AppShell() {
     if (box.current) box.current.scrollTop = kind === "POP" ? positions.get(key) ?? 0 : 0;
   }, [key, kind]);
   const back = () => { tapFeedback(); if (window.history.state?.idx > 0) navigate(-1); else navigate(TABS.find((t) => t.to !== "/" && pathname.startsWith(t.to))?.to ?? "/", { replace: true }); };
-  const brand = <Link to="/" className="flex items-center gap-3 leading-tight"><img src="/icons/icon-192.png" alt="" className="h-10 w-10 rounded-xl shadow-lg" /><span><span className="display block text-lg font-bold">FlowPulse</span><span className="block text-xs text-muted-foreground">by Stanford Berkswell</span></span></Link>;
+  const brand = <Link to="/" className="flex items-center gap-3 leading-tight"><img src={LOGO} alt="" className="h-10 w-10 rounded-xl shadow-lg" /><span><span className="display block text-lg font-bold">FlowPulse</span><span className="block text-xs text-muted-foreground">by Stanford Berkswell</span></span></Link>;
 
   return (
     <div className="relative flex h-[100dvh] overflow-hidden text-foreground" style={edge}>
@@ -38,7 +39,7 @@ export function AppShell() {
         <nav aria-label="Main" className="mt-8 space-y-1">{TABS.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `flex h-12 items-center gap-3 rounded-xl px-4 font-medium transition-colors ${isActive ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-white/5 hover:text-foreground"}`}><Icon className="h-5 w-5" aria-hidden="true" />{label}</NavLink>)}</nav>
       </aside>
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <header className={`shrink-0 ${top ? "md:hidden" : ""}`} style={{ paddingTop: "env(safe-area-inset-top)" }}>
+        <header className={`shrink-0 ${top ? (EMBEDDED ? "hidden" : "md:hidden") : ""}`} style={{ paddingTop: "env(safe-area-inset-top)" }}>
           <div className="mx-auto flex h-16 max-w-3xl md:max-w-5xl items-center gap-2 px-4">
             {!top && <button type="button" onClick={back} aria-label="Back" className="fp-press -ml-1 flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.07]"><ChevronLeft className="h-6 w-6" /></button>}
             <div className={top ? "" : "md:hidden"}>{brand}</div>

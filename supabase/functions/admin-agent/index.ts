@@ -17,6 +17,7 @@ import { challenge } from "../_shared/lab/critic.ts";
 import { CIO_BRIEF, CIO_NAMES, CIO_NOTE, CIO_TOOLS, CIO_USES, CioDesk } from "../_shared/cio/desk.ts";
 import { toPdf } from "../_shared/dealPackage/pdf.ts";
 import { toDocx } from "../_shared/dealPackage/word.ts";
+import { proposeSend, readSends, runSend, SEND_ACTION_NAMES, SEND_ACTIONS, SEND_BRIEF, SEND_READ_NAMES, SEND_READS, describeSend, sendLabel } from "../_shared/memberSends.ts";
 import { EXPERT_BRIEF, EXPERT_NAMES, EXPERT_TOOLS, ExpertSession } from "../_shared/investmentExpert.ts";
 
 /** Not posted to the public site without clearance. The same list is in src/lib/agentDesk.ts. */
@@ -29,7 +30,7 @@ const corsHeaders = {
 const AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
 const MAX_STEPS = 6, EXPERT_STEPS = 20, EXPERT_MS = 270_000, ANALYSE_MS = 200_000;
 // The investment expert gets only the platform tools it needs, so each step sends fewer tokens.
-const EXPERT_SHARES = new Set(["query_table", "count_rows", "open_admin_tab", "set_sourcing_site", "approve_pending_item", "reject_pending_item", "update_record", "generate_research_report", ...INTEL_ACTION_NAMES]);
+const EXPERT_SHARES = new Set(["query_table", "count_rows", "open_admin_tab", "set_sourcing_site", "approve_pending_item", "reject_pending_item", "update_record", "generate_research_report", ...INTEL_ACTION_NAMES, ...SEND_ACTION_NAMES, ...SEND_READ_NAMES]);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -119,6 +120,7 @@ const READ_TOOLS = [
   fn("count_rows", "Count rows in a table matching filters.", { table: { type: "string", enum: READ_TABLES }, filters: filterSchema }, ["table"]),
   fn("find_users", "Search users by name or email.", { query: { type: "string" } }, ["query"]),
   fn("open_admin_tab", "Open an admin tab for the admin (no confirmation needed).", { tab: { type: "string" } }, ["tab"]),
+  ...SEND_READS,
 ];
 
 const ACTION_TOOLS = [
@@ -170,6 +172,7 @@ const ACTION_TOOLS = [
     changes: { type: "object", description: "Column → new value" },
   }, ["table", "id", "changes"]),
   ...INTEL_ACTIONS,
+  ...SEND_ACTIONS,
 ];
 
 const ACTION_NAMES = new Set(ACTION_TOOLS.map((t) => t.function.name));
@@ -214,6 +217,7 @@ async function count(sb: SupabaseClient, table: string, filters: any[] = []) {
 }
 
 async function runRead(sb: SupabaseClient, name: string, args: any): Promise<unknown> {
+  if (SEND_READ_NAMES.has(name)) return await readSends(sb, name, args);
   switch (name) {
     case "platform_status": {
       const since = new Date(Date.now() - 24 * 3600_000).toISOString();
@@ -283,6 +287,7 @@ async function runRead(sb: SupabaseClient, name: string, args: any): Promise<unk
 // ─── Action implementations (run only after the admin confirms) ─────────────
 function describe(name: string, a: any): string {
   if (INTEL_ACTION_NAMES.has(name)) return describeIntel(name, a);
+  if (SEND_ACTION_NAMES.has(name)) return describeSend(name, a);
   switch (name) {
     case "set_auto_scraper": return `Turn scheduled scraping ${a.enabled ? "ON" : "OFF"}`;
     case "set_ai_budget": return `Set daily limits: ${[a.daily_ai_calls && `${a.daily_ai_calls} AI calls`, a.daily_firecrawl_calls && `${a.daily_firecrawl_calls} Firecrawl calls`, a.enabled === false && "limits off"].filter(Boolean).join(", ") || "no change"}`;
@@ -323,6 +328,7 @@ async function upsertConfig(sb: SupabaseClient, key: string, value: unknown, use
 
 async function runAction(sb: SupabaseClient, name: string, a: any, auth: string, userId: string): Promise<unknown> {
   if (INTEL_ACTION_NAMES.has(name)) return await runIntelAction(sb, name, a, userId, async (doc) => { const [pdf, docx] = await Promise.all([toPdf(doc, null), toDocx(doc, null)]); return { pdf, docx }; });
+  if (SEND_ACTION_NAMES.has(name)) return await runSend(sb, name, a, (id) => callFunction("notify-event", { event: "member_send", id }, auth), () => callFunction("crypto-alerts", { action: "ticker" }, auth));
   switch (name) {
     case "set_auto_scraper":
       await upsertConfig(sb, "auto_scraper_enabled", { enabled: a.enabled === true }, userId);
@@ -457,10 +463,10 @@ Deno.serve(async (req) => {
     const PRO = "google/gemini-2.5-pro", model = body?.deep ? PRO : "google/gemini-2.5-flash";
     const context = typeof body?.context === "string" ? `\n\nThe admin is currently on the "${body.context.slice(0, 60)}" tab.` : "";
     const messages: any[] = [
-      { role: "system", content: `${cio ? CIO_BRIEF : expert ? EXPERT_BRIEF + DESK_BRIEF + INTEL_BRIEF + OFFICIAL_BRIEF + XRAY_BRIEF + LAB_BRIEF + AFRICA_BRIEF + CIO_NOTE : PLAYBOOK}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}` },
+      { role: "system", content: `${cio ? CIO_BRIEF : expert ? EXPERT_BRIEF + DESK_BRIEF + INTEL_BRIEF + OFFICIAL_BRIEF + XRAY_BRIEF + LAB_BRIEF + AFRICA_BRIEF + CIO_NOTE + SEND_BRIEF : PLAYBOOK}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}` },
       ...history,
     ];
-    const all = [...READ_TOOLS, ...ACTION_TOOLS], every = [...EXPERT_TOOLS, ...DESK_TOOLS, ...INTEL_TOOLS, ...OFFICIAL_TOOLS, ...XRAY_TOOLS, ...LAB_TOOLS, ...AFRICA_TOOLS, ...CIO_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))], tools = cio ? every.filter((t) => CIO_USES.has(t.function.name)) : expert ? every : all, allowed = new Set(tools.map((t) => t.function.name));
+    const all = [...READ_TOOLS, ...ACTION_TOOLS], every = [...EXPERT_TOOLS, ...DESK_TOOLS, ...INTEL_TOOLS, ...OFFICIAL_TOOLS, ...XRAY_TOOLS, ...LAB_TOOLS, ...AFRICA_TOOLS, ...CIO_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))], tools = cio ? every.filter((t) => CIO_USES.has(t.function.name)) : expert ? every : all.filter((t) => t.function.name !== "send_signal"), allowed = new Set(tools.map((t) => t.function.name));
     const session = new ExpertSession(sb, auth, caller.userId);
     for (const m of history) session.meet(m.content);
     const conversation = /^[0-9a-f-]{36}$/i.test(String(body?.conversation_id)) ? String(body.conversation_id) : null, desk = new Desk(sb, auth, caller.userId, session, conversation), chief = new CioDesk(sb, caller.userId, session), lab = new LabDesk(sb, caller.userId, session), intel = new OpportunityDesk(sb, caller.userId, session, conversation, (c) => challenge(c)), xray = new XrayDesk(session, (doc, kind, title, n) => desk.saveDoc(doc, kind, title, n), { valuation: (n) => lab.valuation(n), challenge: (c) => challenge(c), keep: (x, view, id) => lab.keep(x, view, id) });
@@ -499,12 +505,22 @@ Deno.serve(async (req) => {
           else if (name === "open_admin_tab") {
             uiActions.push({ type: "open_tab", tab: String(args.tab ?? "") });
             result = { opened: args.tab };
+          } else if (SEND_ACTION_NAMES.has(name)) {
+            // Checked before the administrator is asked: a refusal goes back to the agent, and the card says exactly who gets what.
+            try {
+              if (name === "send_signal" && !researched) throw new Error("Do the analysis first in this answer, with your live tools, then propose the signal with the evidence you found.");
+              const unknown = name === "send_signal" && Array.isArray(args.evidence) ? args.evidence.find((e: any) => !session.knows(String(e?.url ?? "").trim())) : null;
+              if (unknown) throw new Error(`No tool returned this address in this answer: ${String(unknown.url).slice(0, 200)}. Use the address of a page your tools gave you.`);
+              const p = await proposeSend(sb, name, args, () => callFunction("crypto-alerts", { action: "ticker" }, auth)), id = `p${proposals.length + 1}`;
+              proposals.push({ id, tool: name, args: p.args, summary: p.summary });
+              result = { status: "awaiting_admin_confirmation", proposal_id: id, note: "Not sent yet. The admin sees a Confirm card with who gets it and what it says." };
+            } catch (e) { result = { error: (e as Error).message, note: "Nothing was proposed." }; }
           } else if (ACTION_NAMES.has(name)) {
             const id = `p${proposals.length + 1}`;
             proposals.push({ id, tool: name, args, summary: describe(name, args) });
             result = { status: "awaiting_admin_confirmation", proposal_id: id, note: "Not executed yet. The admin sees a Confirm card." };
           } else {
-            activity.push(name); steps_done.push(stepLabel(name, args)); await save({ progress: steps_done.slice(-40) });
+            activity.push(name); steps_done.push(sendLabel(name) ?? stepLabel(name, args)); await save({ progress: steps_done.slice(-40) });
             if (EXPERT_NAMES.has(name) || INTEL_NAMES.has(name) || OFFICIAL_NAMES.has(name) || XRAY_NAMES.has(name) || LAB_NAMES.has(name) || AFRICA_NAMES.has(name) || CIO_NAMES.has(name) || ["assess_deal", "find_platforms", "find_price", "analyse_strategy"].includes(name)) researched = true;
             try { result = CIO_NAMES.has(name) ? await chief.run(name, args) : DESK_NAMES.has(name) ? await desk.run(name, args) : INTEL_NAMES.has(name) ? await intel.run(name, args) : XRAY_NAMES.has(name) ? await xray.run(name, args) : LAB_NAMES.has(name) ? await lab.run(name, args) : AFRICA_NAMES.has(name) ? await runAfrica(name, args, session) : OFFICIAL_NAMES.has(name) ? await runOfficial(name, args, { record: (u, t) => session.record(u, t), meet: (t) => session.meet(t) }) : EXPERT_NAMES.has(name) ? await session.run(name, args) : await runRead(sb, name, args); } catch (e) { result = { error: (e as Error).message }; }
             // A deal the agent saves is analysed there and then, so the answer can explain how it would make a return.

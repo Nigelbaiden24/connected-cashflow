@@ -33,7 +33,7 @@ export function teaserOf(excerpt: string | null | undefined): string | null {
 /** Strips report content for viewers who can't read it (no-op for readers). */
 export function applyPaywall<T extends Record<string, any>>(reports: T[], viewer: Viewer): T[] {
   if (viewer.can_read) return reports;
-  return reports.map((r) => ({
+  return reports.map((r) => (r.sent_at ? r : {
     ...r,
     locked: true,
     teaser: r.teaser ?? teaserOf(r.excerpt),

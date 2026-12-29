@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { getAuthRedirectOrigin } from "@/lib/native";
 import { CONTACT_EMAIL } from "@/lib/brand";
+import { LOGO } from "../host";
 import { useSession } from "../session";
 import { PulseLine } from "../visuals";
 import { Loading, Screen } from "../ui";
@@ -24,7 +25,7 @@ export function SignInPage() {
 export function SignIn() {
   const { state } = useSession();
   if (state === "loading") return <Screen><Loading /></Screen>;
-  return <Screen><div className="flex flex-col items-center"><img src="/icons/icon-192.png" alt="" className="h-20 w-20 rounded-3xl shadow-2xl" /><div className="-mt-3 w-full max-w-sm"><PulseLine size={3} /></div></div><div className="fp-card mx-auto max-w-md space-y-5 p-6">{state === "half" ? <Code /> : <Password />}</div></Screen>;
+  return <Screen><div className="flex flex-col items-center"><img src={LOGO} alt="" className="h-20 w-20 rounded-3xl shadow-2xl" /><div className="-mt-3 w-full max-w-sm"><PulseLine size={3} /></div></div><div className="fp-card mx-auto max-w-md space-y-5 p-6">{state === "half" ? <Code /> : <Password />}</div></Screen>;
 }
 
 function Password() {

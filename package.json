@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "build:mobile": "vite build --mode mobile",
     "cap:sync": "npm run build:mobile && cap sync",
+    "copy:site": "node scripts/copy-to-site.mjs",
     "store:check": "node scripts/store-check.mjs",
     "cap:open": "cap open android",
     "cap:run": "npm run build:mobile && cap run android"

@@ -29,6 +29,9 @@ export interface PromotedReport {
   created_at: string;
   // Set for viewers without a subscription: no excerpt or pages, just a teaser.
   locked?: boolean;
+  // Set when an administrator sent this report to the viewer: it opens in full without a membership.
+  sent_at?: string | null;
+  sent_note?: string | null;
   teaser?: string | null;
   first_page_title?: string | null;
   preview_images?: Array<{ page: number; width: number; height: number; data: string }>;

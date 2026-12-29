@@ -1,6 +1,7 @@
 import { EmbedBridge } from "@/components/EmbedBridge";
 import { isEmbedded } from "@/lib/embed";
 import { PageBoundary } from "@/components/PageBoundary";
+import { OldPagesOnly } from "@/app/Door";
 import { useState, useEffect, lazy, Suspense, memo, useCallback, useRef, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "@/components/ui/toaster";
@@ -260,6 +261,7 @@ const App = () => {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <OldPagesOnly>
         <TooltipProvider>
           <EmbedBridge />
           {!isEmbedded && <PWAInstallPrompt />}
@@ -443,6 +445,7 @@ const App = () => {
           </Suspense>
           </PageBoundary>
         </TooltipProvider>
+        </OldPagesOnly>
       </BrowserRouter>
     </QueryClientProvider>
   );

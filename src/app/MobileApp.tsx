@@ -3,10 +3,11 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { OfflineBanner } from "@/components/native/NativeShell";
-import { PushBridge } from "@/components/notifications/PushBridge";
 import { PageBoundary } from "@/components/PageBoundary";
 import { Toaster } from "@/components/ui/sonner";
 import { AppShell } from "./AppShell";
+import { Elsewhere } from "./Door";
+import { BASE, HostBridge, InstallPrompt, PushBridge } from "./host";
 import Home from "./pages/Home";
 import Market from "./pages/Market";
 import Learn, { GuidePage } from "./pages/Learn";
@@ -25,15 +26,17 @@ const Private = ({ children }: { children: ReactNode }) => <Members><Suspense fa
 /** Links in older notifications and emails use the website's addresses. */
 const Old = ({ to }: { to: string }) => <Navigate to={to + useLocation().search} replace />;
 
-/** The whole app for phones. The website's other pages, prices and payments are deliberately not part of it. */
+/** FlowPulse for members, on every device. The older website's remaining pages (see addresses.ts) are deliberately not part of it. */
 export default function MobileApp() {
   return (
     <QueryClientProvider client={client}>
-      <BrowserRouter>
+      <BrowserRouter basename={BASE}>
         <SessionProvider>
           <Toaster theme="dark" position="top-center" />
           <OfflineBanner />
           <PushBridge />
+          <HostBridge />
+          <InstallPrompt />
           <PageBoundary>
             <Routes>
               <Route element={<AppShell />}>
@@ -55,7 +58,7 @@ export default function MobileApp() {
                 <Route path="/terms" element={<Terms />} />
                 <Route path="/risk" element={<Risk />} />
                 <Route path="/delete-account" element={<DeleteAccount />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<Elsewhere />} />
               </Route>
             </Routes>
           </PageBoundary>

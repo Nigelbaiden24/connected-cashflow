@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, FileText, LogIn, LogOut, Mail, Phone, ShieldAlert, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Bell, Download, FileText, LogIn, LogOut, Mail, Phone, ShieldAlert, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,8 @@ import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { CONTACT_EMAIL } from "@/lib/brand";
 import { CONTACT_PHONE, PRIVACY, RISK, TERMS, UPDATED, type Section } from "../legal";
-import { APP_VERSION } from "../mode";
+import { INSTALL_PAGE, WEB_PUSH } from "../host";
+import { APP_VERSION, isAppMode } from "../mode";
 import { usePush } from "../push";
 import { useSession } from "../session";
 import { Group, Row, Screen, Sections, Title } from "../ui";
@@ -26,6 +27,7 @@ export default function Account() {
         <Row to="/investor/crypto-alerts/settings" icon={SlidersHorizontal} label="Signal settings" detail="Coins you watch, types of signal and quiet hours" />
         <Row icon={LogOut} label={busy ? "Signing out…" : "Sign out"} disabled={busy} onClick={async () => { setBusy(true); await signOut(); setBusy(false); }} />
       </Group></> : <Group><Row to="/sign-in" icon={LogIn} label="Sign in" /></Group>}
+      {INSTALL_PAGE && !isAppMode && <Group><Row to={INSTALL_PAGE} icon={Download} label="Get the app" detail="Put FlowPulse on this device, with no app store" /></Group>}
       <Group title="Help"><Row href={`mailto:${CONTACT_EMAIL}?subject=FlowPulse%20app`} icon={Mail} label="Email us" detail={CONTACT_EMAIL} /><Row href={`tel:${CONTACT_PHONE.replace(/\s/g, "")}`} icon={Phone} label="Call us" detail={CONTACT_PHONE} /></Group>
       <Group title="About"><Row to="/risk" icon={ShieldAlert} label="Risks" /><Row to="/privacy" icon={ShieldCheck} label="Privacy" /><Row to="/terms" icon={FileText} label="Terms" /><Row to="/delete-account" icon={Trash2} label="Delete my account" danger /></Group>
       <p className="text-center text-sm text-muted-foreground">FlowPulse by Stanford Berkswell, version {APP_VERSION}</p>
@@ -63,7 +65,7 @@ export function Notifications() {
     setBusy(false);
     if (data?.ok) toast.success(data.message); else toast.error(why?.error ?? data?.message ?? "The test couldn't be sent.");
   };
-  const help = { checking: "Checking this device…", on: "This device gets notifications.", off: "This device doesn't get notifications.", blocked: "Notifications are blocked. Allow them for FlowPulse in your device's settings, then come back.", unavailable: "Notifications aren't available on this device." }[push.state];
+  const help = { checking: "Checking this device…", on: "This device gets notifications.", off: "This device doesn't get notifications.", blocked: "Notifications are blocked. Allow them for FlowPulse in your device's settings, then come back.", unavailable: WEB_PUSH ? "Notifications aren't available on this device." : "Notifications come through the FlowPulse app, not this website." }[push.state];
   const line = "flex min-h-14 items-center justify-between gap-4 px-4 py-3";
   return (
     <Screen>

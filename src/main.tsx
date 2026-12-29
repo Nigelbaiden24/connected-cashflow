@@ -5,6 +5,7 @@ import { Capacitor } from "@capacitor/core";
 import { initNativeApp } from "./lib/native";
 import { isAppMode, isInstalledWebApp, restorePath } from "./app/mode";
 import { listenForInstall } from "./app/install";
+import { isOldPage } from "./app/addresses";
 
 // PWA Service Worker guard: prevent SW registration in iframes or preview hosts
 const isInIframe = (() => {
@@ -37,9 +38,8 @@ if (Capacitor.getPlatform() === "ios") {
 initNativeApp();
 listenForInstall();
 
-// These pages belong to the app but must also open in any browser: the stores and our emails link to them.
-const APP_PAGE = /^\/(privacy|terms|risk|delete-account|reset-password|sign-in|learn|account)(\/|$)/;
-const showApp = !isInIframe && (isAppMode || APP_PAGE.test(window.location.pathname));
+// Members see the app in every browser. The older website now only holds the pages listed in app/addresses.ts.
+const showApp = !isOldPage(window.location.pathname, window.location.search);
 
 const load = (): Promise<ComponentType> => {
   // The phone build stops here, so the website's other pages are never packed into it.
