@@ -8,6 +8,7 @@
 //  - worker ({ scheduleId, manualTopic, autopilotTopic }): generate ONE
 //    report and exit. Each worker gets its own CPU budget so a long Gemini
 //    call cannot kill its siblings.
+import { begin } from "../_shared/reportDesk.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { runGeneration } from "../_shared/researchReportGenerator.ts";
 import { autoScraperEnabled, meteredFetch } from "../_shared/metered.ts";
@@ -164,7 +165,8 @@ Deno.serve(async (req) => {
       let lastErr: Error | null = null;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         try {
-          await runGeneration({
+          if (s.asset_type === "crypto") { const r = await begin(admin, s.created_by, { topic, ticker, extraUrls: s.extra_urls ?? [] }); if ("error" in r) throw new Error(r.error); }
+          else await runGeneration({
             assetType: s.asset_type,
             topic,
             ticker,

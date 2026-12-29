@@ -3,6 +3,7 @@
 // done here, and a company figure only counts if it is on a page that was opened. Nothing here runs by itself.
 // The same file is in FlowPulse and RecRoute (supabase/functions/_shared/marketsExpert.ts): change both together.
 
+import { politeGet } from "./polite.ts";
 import { tooOld } from "./fresh.ts";
 
 export interface Found { title: string; url: string; description?: string }
@@ -156,7 +157,7 @@ export function caseLimits(c: CaseInput, e: Evidence): string[] {
 }
 
 // ───────── Data ─────────
-const get = async (url: string) => { try { const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, signal: AbortSignal.timeout(12_000) }); return r.ok ? await r.json() : null; } catch { return null; } };
+const get = politeGet;
 const symbolOf = (v: unknown) => { const s = String(v ?? "").trim().toUpperCase(); return /^[\^]?[A-Z0-9][A-Z0-9.\-=]{0,14}$/.test(s) ? s : null; };
 const marketOf = (symbol: string): Market => { const end = symbol.includes(".") ? symbol.slice(symbol.lastIndexOf(".")) : ""; return (end && Object.values(MARKETS).find((m) => m.suffix.split(" ").includes(end))) || MARKETS.us!; };
 interface Quote extends Series { symbol: string; name: string; currency: string; price: number; exchange: string; date: string }

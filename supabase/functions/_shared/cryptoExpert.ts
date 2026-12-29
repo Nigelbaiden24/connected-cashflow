@@ -1,8 +1,10 @@
 // What makes the investment agent and the CIO crypto specialists: the working standard for each, and six free live checks behind it.
 // The market now, what a mix would have done, whether a sum could really be sold, a coin's safety, and nothing here places a trade.
+import { politeGet } from "./polite.ts";
+import { FLOW_NAMES, FLOW_TOOLS, runFlowTool } from "./cryptoFlows.ts";
 import { inSterling, yearsHeld, type Series } from "./marketsExpert.ts";
 
-const get = async (url: string, ms = 15_000): Promise<any> => { try { const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, signal: AbortSignal.timeout(ms) }); return r.ok ? await r.json() : null; } catch { return null; } };
+const get = politeGet;
 const r1 = (n: number) => Math.round(n * 10) / 10, r2 = (n: number) => Math.round(n * 100) / 100, isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v), num = (v: unknown) => (v === null || v === undefined || v === "" ? NaN : Number(v));
 const idsOf = (v: unknown, n: number) => [...new Set((Array.isArray(v) ? v : []).map((x) => String(x ?? "").trim().toLowerCase()).filter((x) => /^[a-z0-9-]{1,60}$/.test(x)))].slice(0, n);
 
@@ -15,6 +17,7 @@ Your edge is coverage, speed, memory of the evidence and doing every check every
 - Tokenomics: supply today, supply to come and who gets it, voting power, whether the coin captures any value. A good product can have a worthless token.
 - Use that is real: ask who pays and whether they would without rewards. Signs of false use: volume far above fees, a few wallets making most trades, users who leave when rewards end, volume an order book couldn't support. You have DefiLlama, CoinGecko, order books and public pages. You don't have Dune, Nansen or Glassnode accounts: offer the query to run there, and never imply you ran it.
 - Statistics: crypto has had only a few cycles. Prefer simple tests, show how many cases there are, never tune a rule until the past looks good, and treat a pattern found after a search as a guess.
+- Flows and use: crypto_flows for stablecoins, deposits, trading and fees by network; crypto_strength for how widely a move is shared; bitcoin_network for the chain itself. Say when price and use disagree: that is often the most useful thing in a report.
 - Market structure: crypto_market for funding, open interest, stablecoin supply and mood; crypto_exit for whether a sum could be sold. Charts may support a case and never make it.
 - Risk: correlation, falls and stress with crypto_portfolio. Then hacks, coins losing their peg, exchange failure, votes captured by a few, and regulators.
 - Law and safety: crypto_safety for every finalist. Know the limits in this brief on advice, promotion, money laundering, tax and market abuse. Never use or pass on inside information, and never help move a price.
@@ -44,10 +47,12 @@ export const CRYPTO_TOOLS = [
     { mix: { type: "array", minItems: 1, maxItems: 8, items: { type: "object", properties: { coin: { ...str, description: "CoinGecko id, or 'cash'" }, pct: { type: "number", minimum: 0.1, maximum: 100 } }, required: ["coin", "pct"] }, description: "Must add up to 100" }, amount_gbp: { type: "number", minimum: 1 } }, ["mix"]),
   tool("crypto_exit", "What selling a sum now would really cost, read from live order books at Kraken and Coinbase, and again with half the buyers gone. Free.", { coin: { ...str, description: "CoinGecko id" }, amounts_gbp: { type: "array", minItems: 1, maxItems: 4, items: { type: "number", minimum: 1 } } }, ["coin", "amounts_gbp"]),
   tool("crypto_safety", "A coin's safety record: known hacks and losses, automated checks of its Ethereum-type contract (hidden owner, minting, blocked selling, largest holders), age and code activity, and the FCA warning search to open by hand. Free. Finding nothing isn't proof of safety.", { coin: { ...str, description: "CoinGecko id" } }, ["coin"]),
+  ...FLOW_TOOLS,
 ];
 export const CRYPTO_NAMES = new Set(CRYPTO_TOOLS.map((t) => t.name));
-export const cryptoLabel = (name: string, a: any): string | null => ({ crypto_market: "Read the crypto market now", crypto_portfolio: "Tested a model mix", crypto_exit: `Checked how easily ${String(a?.coin ?? "it").slice(0, 30)} could be sold`, crypto_safety: `Checked the safety record of ${String(a?.coin ?? "a coin").slice(0, 30)}` } as Record<string, string>)[name] ?? null;
+export const cryptoLabel = (name: string, a: any): string | null => ({ crypto_flows: "Read where money and use are moving", crypto_strength: "Compared the largest coins with bitcoin", bitcoin_network: "Read the bitcoin network", crypto_market: "Read the crypto market now", crypto_portfolio: "Tested a model mix", crypto_exit: `Checked how easily ${String(a?.coin ?? "it").slice(0, 30)} could be sold`, crypto_safety: `Checked the safety record of ${String(a?.coin ?? "a coin").slice(0, 30)}` } as Record<string, string>)[name] ?? null;
 export async function runCryptoTool(name: string, a: any): Promise<any> {
+  if (FLOW_NAMES.has(name)) return await runFlowTool(name);
   switch (name) { case "crypto_market": return await marketNow(); case "crypto_portfolio": return await mixOf(a); case "crypto_exit": return await exit(a); case "crypto_safety": return await safety(a); }
   return { error: `Unknown tool ${name}` };
 }

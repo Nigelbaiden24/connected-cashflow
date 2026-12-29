@@ -17,7 +17,7 @@ import { challenge } from "../_shared/lab/critic.ts";
 import { CIO_BRIEF, CIO_NAMES, CIO_NOTE, CIO_TOOLS, CIO_USES, CioDesk } from "../_shared/cio/desk.ts";
 import { toPdf } from "../_shared/dealPackage/pdf.ts";
 import { toDocx } from "../_shared/dealPackage/word.ts";
-import { proposeSend, readSends, runSend, SEND_ACTION_NAMES, SEND_ACTIONS, SEND_BRIEF, SEND_READ_NAMES, SEND_READS, describeSend, sendLabel } from "../_shared/memberSends.ts";
+import { DESK_ACTION_NAMES, DESK_ACTIONS, describeDesk, proposeDesk, proposeSend, readSends, runDesk, startReport, runSend, SEND_ACTION_NAMES, SEND_ACTIONS, SEND_BRIEF, SEND_READ_NAMES, SEND_READS, describeSend, sendLabel } from "../_shared/memberSends.ts";
 import { EXPERT_BRIEF, EXPERT_NAMES, EXPERT_TOOLS, ExpertSession } from "../_shared/investmentExpert.ts";
 
 /** Not posted to the public site without clearance. The same list is in src/lib/agentDesk.ts. */
@@ -30,7 +30,7 @@ const corsHeaders = {
 const AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
 const MAX_STEPS = 6, EXPERT_STEPS = 20, EXPERT_MS = 270_000, ANALYSE_MS = 200_000;
 // The investment expert gets only the platform tools it needs, so each step sends fewer tokens.
-const EXPERT_SHARES = new Set(["query_table", "count_rows", "open_admin_tab", "set_sourcing_site", "approve_pending_item", "reject_pending_item", "update_record", "generate_research_report", ...INTEL_ACTION_NAMES, ...SEND_ACTION_NAMES, ...SEND_READ_NAMES]);
+const EXPERT_SHARES = new Set(["query_table", "count_rows", "open_admin_tab", "set_sourcing_site", "approve_pending_item", "reject_pending_item", "update_record", "set_report_status", ...DESK_ACTION_NAMES, ...INTEL_ACTION_NAMES, ...SEND_ACTION_NAMES, ...SEND_READ_NAMES]);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -150,9 +150,6 @@ const ACTION_TOOLS = [
   fn("set_report_status", "Promote (publish), archive or return a research report to draft.", {
     report_id: { type: "string" }, status: { type: "string", enum: ["promoted", "archived", "draft"] },
   }, ["report_id", "status"]),
-  fn("generate_research_report", "Generate a new stock or crypto research report as a draft (spends credits, ~1–3 minutes).", {
-    asset_type: { type: "string", enum: ["stock", "crypto"] }, topic: { type: "string" }, ticker: { type: "string" },
-  }, ["asset_type", "topic"]),
   fn("promote_analyst_brief", "Promote an analyst brief into Opportunities.", {
     brief_id: { type: "string" }, platform: { type: "string", enum: ["investor", "finance", "both"] },
   }, ["brief_id"]),
@@ -172,7 +169,7 @@ const ACTION_TOOLS = [
     changes: { type: "object", description: "Column → new value" },
   }, ["table", "id", "changes"]),
   ...INTEL_ACTIONS,
-  ...SEND_ACTIONS,
+  ...SEND_ACTIONS, ...DESK_ACTIONS,
 ];
 
 const ACTION_NAMES = new Set(ACTION_TOOLS.map((t) => t.function.name));
@@ -287,6 +284,7 @@ async function runRead(sb: SupabaseClient, name: string, args: any): Promise<unk
 // ─── Action implementations (run only after the admin confirms) ─────────────
 function describe(name: string, a: any): string {
   if (INTEL_ACTION_NAMES.has(name)) return describeIntel(name, a);
+  if (DESK_ACTION_NAMES.has(name)) return describeDesk(name, a);
   if (SEND_ACTION_NAMES.has(name)) return describeSend(a);
   switch (name) {
     case "set_auto_scraper": return `Turn scheduled scraping ${a.enabled ? "ON" : "OFF"}`;
@@ -298,7 +296,6 @@ function describe(name: string, a: any): string {
     case "approve_pending_item": return `Approve deal ${a.item_id}, post it to the Stanford Berkswell opportunities page and start its 43-document folder (uses AI credits)`;
     case "reject_pending_item": return `Reject pipeline item ${a.item_id}`;
     case "set_report_status": return `Set research report ${a.report_id} to ${a.status}${a.status === "promoted" ? " (publishes it)" : ""}`;
-    case "generate_research_report": return `Generate a ${a.asset_type} research report on "${a.topic}"${a.ticker ? ` (${a.ticker})` : ""} as a draft (uses credits)`;
     case "promote_analyst_brief": return `Promote analyst brief ${a.brief_id} to Opportunities (${a.platform ?? "both"})`;
     case "reject_analyst_brief": return `Reject analyst brief ${a.brief_id}`;
     case "post_newsletter": return `Publish newsletter "${a.title}" to ${a.platform ?? "all"} users`;
@@ -328,6 +325,7 @@ async function upsertConfig(sb: SupabaseClient, key: string, value: unknown, use
 
 async function runAction(sb: SupabaseClient, name: string, a: any, auth: string, userId: string): Promise<unknown> {
   if (INTEL_ACTION_NAMES.has(name)) return await runIntelAction(sb, name, a, userId, async (doc) => { const [pdf, docx] = await Promise.all([toPdf(doc, null), toDocx(doc, null)]); return { pdf, docx }; });
+  if (DESK_ACTION_NAMES.has(name)) return await runDesk(sb, name, a, (b) => callFunction("notify-event?do=alerts", b, auth));
   if (SEND_ACTION_NAMES.has(name)) return await runSend(sb, a, (id) => callFunction("notify-event", { event: "member_send", id }, auth));
   switch (name) {
     case "set_auto_scraper":
@@ -394,8 +392,6 @@ async function runAction(sb: SupabaseClient, name: string, a: any, auth: string,
       if (!data?.length) throw new Error("Report not found");
       return data[0];
     }
-    case "generate_research_report":
-      return await callFunction("generate-research-report-ai", { assetType: a.asset_type, topic: a.topic, ticker: a.ticker ?? "" }, auth);
     case "promote_analyst_brief":
       return await callFunction("analyst-promote-brief", { brief_id: a.brief_id, platform: a.platform ?? "both" }, auth);
     case "reject_analyst_brief": {
@@ -410,6 +406,8 @@ async function runAction(sb: SupabaseClient, name: string, a: any, auth: string,
     case "update_record": {
       if (!EDITABLE_TABLES.includes(a.table)) throw new Error("Table not editable");
       const changes = Object.fromEntries(Object.entries(a.changes ?? {}).filter(([k]) => /^[a-z_][a-z0-9_]*$/i.test(k) && k !== "id"));
+      // A report's score, its CIO ruling and whether it is published can't be edited round the checks.
+      if (a.table === "generated_research_reports") { const locked = ["quality_score", "intelligence", "status", "promoted_at", "asset_type"].filter((k) => k in changes); if (locked.length) throw new Error(`These can't be edited by hand: ${locked.join(", ")}. Use set_report_status to publish or archive.`); }
       if (!Object.keys(changes).length) throw new Error("No valid changes");
       const { data, error } = await sb.from(a.table).update(changes).eq("id", a.id).select("id");
       if (error) throw error;
@@ -477,7 +475,7 @@ Deno.serve(async (req) => {
     const work = async (): Promise<Record<string, unknown>> => {
       const proposals: Array<{ id: string; tool: string; args: unknown; summary: string }> = [], uiActions: Array<{ type: string; tab?: string }> = [], activity: string[] = [], steps_done: string[] = [], folders: unknown[] = [], scans: unknown[] = [], documents: unknown[] = [], verdicts: unknown[] = [], opportunities: unknown[] = [], rulings: unknown[] = [];
       const done = (reply: string) => ({ reply, proposals, ui_actions: uiActions, activity, steps: steps_done, folders, scans, documents, verdicts, opportunities, rulings });
-      let researched = false, finishing = false, draft = "";
+      let researched = false, finishing = false, draft = "", reports = 0;
       for (let step = 0; step < steps; step++) {
         // On the last step, or when time is short, it must answer with what it has.
         const last = finishing || step === steps - 1 || (expert && Date.now() - started > EXPERT_MS);
@@ -505,6 +503,21 @@ Deno.serve(async (req) => {
           else if (name === "open_admin_tab") {
             uiActions.push({ type: "open_tab", tab: String(args.tab ?? "") });
             result = { opened: args.tab };
+          } else if (DESK_ACTION_NAMES.has(name)) {
+            try {
+              const p = await proposeDesk(sb, name, args, (b) => callFunction("notify-event?do=alerts", b, auth)), id = `p${proposals.length + 1}`;
+              proposals.push({ id, tool: name, args: p.args, summary: p.summary });
+              result = { status: "awaiting_admin_confirmation", proposal_id: id, note: "Nothing has been sent. The admin sees a Confirm card." };
+            } catch (e) { result = { error: (e as Error).message, note: "Nothing was proposed." }; }
+          } else if (name === "write_report" || name === "resume_report") {
+            activity.push(name); steps_done.push(sendLabel(name)!); await save({ progress: steps_done.slice(-40) });
+            try {
+              if (name === "write_report" && ++reports > 3) throw new Error("Three reports in one answer is the limit.");
+              const call = (b: Record<string, unknown>) => callFunction("generate-research-report-ai", b, auth);
+              result = name === "write_report" ? await startReport(args, caller.userId, (u) => session.knows(u), call) : await call({ resume: args.report_id });
+              await sb.from("audit_logs").insert({ user_id: caller.userId, action: `admin_agent.${name}`, details: { args, result } } as any).then(() => {}, () => {});
+            } catch (e) { result = { error: (e as Error).message }; }
+            if (result?.error) steps_done[steps_done.length - 1] += ": not available";
           } else if (SEND_ACTION_NAMES.has(name)) {
             // Checked before the administrator is asked: a refusal goes back to the agent, and the card says exactly who gets what.
             try {

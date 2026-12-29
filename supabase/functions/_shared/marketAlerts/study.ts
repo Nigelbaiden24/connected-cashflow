@@ -1,5 +1,6 @@
 // The study behind a market alert: live figures from public sources, how unusual each one is against its own past, and what came
 // after similar days. All arithmetic, no AI. Every line carries its source and time, and the alert may only use what is here.
+import { politeGet } from "../polite.ts";
 import { runCryptoTool } from "../cryptoExpert.ts";
 import { usd } from "../cryptoAlerts/engine.ts";
 
@@ -13,7 +14,7 @@ export interface Study {
 }
 
 const DAY = 86_400_000, HOUR = 3_600_000, isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-const get = async (url: string, ms = 12_000): Promise<any> => { try { const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, signal: AbortSignal.timeout(ms) }); return r.ok ? await r.json() : null; } catch { return null; } };
+const get = politeGet;
 const one = (n: number) => Math.abs(n).toFixed(1), day = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
 export const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2) : NaN; };
 const mean = (a: number[]) => a.reduce((n, x) => n + x, 0) / a.length, sd = (a: number[]) => { const m = mean(a); return Math.sqrt(a.reduce((n, x) => n + (x - m) ** 2, 0) / (a.length - 1)); };
@@ -73,8 +74,8 @@ export interface Raw { coin: Study["coin"]; usd: number; gbp: number; at: number
 export interface Quoted { id: string; symbol: string; name: string; usd: number; gbp: number; at: number }
 /** One request for every coin, because the free price service allows only a few a minute. */
 export async function quotes(ids: string[]): Promise<Quoted[] | null> {
-  const list = [...new Set(ids)].filter((x) => /^[a-z0-9-]{1,60}$/.test(x)).join(","), key = (globalThis as any).Deno?.env.get("COINGECKO_API_KEY"), k = key ? `&x_cg_demo_api_key=${key}` : ""; if (!list) return [];
-  const [rows, fx] = await Promise.all([get(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${list}&per_page=250${k}`), get(`https://api.coingecko.com/api/v3/simple/price?ids=${list}&vs_currencies=usd,gbp&include_last_updated_at=true${k}`)]);
+  const list = [...new Set(ids)].filter((x) => /^[a-z0-9-]{1,60}$/.test(x)).join(","); if (!list) return [];
+  const [rows, fx] = await Promise.all([get(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${list}&per_page=250`), get(`https://api.coingecko.com/api/v3/simple/price?ids=${list}&vs_currencies=usd,gbp&include_last_updated_at=true`)]);
   return Array.isArray(rows) && fx ? rows.flatMap((c: any): Quoted[] => { const p = fx[c.id]; return p?.usd > 0 && p.gbp > 0 ? [{ id: c.id, symbol: String(c.symbol).toUpperCase(), name: c.name, usd: p.usd, gbp: p.gbp, at: p.last_updated_at * 1000 }] : []; }) : null;
 }
 export async function gather(id: string, full = true, given?: Quoted): Promise<Raw | { error: string }> {

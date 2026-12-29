@@ -178,8 +178,9 @@ function summaryPage(r: AnalystReport, meta: ReportMeta, sources: ReportSource[]
   const asset = meta.ticker ? `${escapeHtml(meta.topic)} (${escapeHtml(meta.ticker)})` : escapeHtml(meta.topic);
   const html = [
     `<div class="stat-grid">`,
-    `<div class="stat"><span class="label">Stance</span><span class="value">${escapeHtml(r.stance)}</span></div>`,
-    `<div class="stat"><span class="label">Conviction</span><span class="value">${conviction.toFixed(1)} / 5</span></div>`,
+    // A stance on a coin could read as a recommendation, so crypto reports show how strong the evidence is and leave the view out.
+    meta.assetType === "crypto" ? "" : `<div class="stat"><span class="label">Stance</span><span class="value">${escapeHtml(r.stance)}</span></div>`,
+    `<div class="stat"><span class="label">${meta.assetType === "crypto" ? "Strength of evidence" : "Conviction"}</span><span class="value">${conviction.toFixed(1)} / 5</span></div>`,
     `<div class="stat"><span class="label">Horizon</span><span class="value">${escapeHtml(r.horizon || "12 months")}</span></div>`,
     `<div class="stat"><span class="label">Coverage</span><span class="value">${asset}</span></div>`,
     r.report_type && r.report_type in REPORT_TYPES ? `<div class="stat"><span class="label">Report type</span><span class="value">${escapeHtml(REPORT_TYPES[r.report_type as keyof typeof REPORT_TYPES])}</span></div>` : "",
@@ -188,7 +189,7 @@ function summaryPage(r: AnalystReport, meta: ReportMeta, sources: ReportSource[]
     `<p class="lede">${escapeHtml(r.excerpt)}</p>`,
     r.what_happened ? `<h3>What happened</h3><p>${escapeHtml(r.what_happened)}</p>` : "",
     r.why_it_matters ? `<h3>Why it matters</h3><p>${escapeHtml(r.why_it_matters)}</p>` : "",
-    `<p>${escapeHtml(STANCE_NOTE[r.stance] ?? STANCE_NOTE.Neutral)}</p>`,
+    meta.assetType === "crypto" ? "" : `<p>${escapeHtml(STANCE_NOTE[r.stance] ?? STANCE_NOTE.Neutral)}</p>`,
     takeaways.length
       ? `<div class="callout"><h3>Executive summary</h3><ul>${takeaways.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul></div>`
       : "",

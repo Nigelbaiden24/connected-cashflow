@@ -2,6 +2,7 @@
 // `generate-research-report-ai` (manual) and `run-research-scraper-schedules` (autopilot).
 import { type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { meteredFetch } from "./metered.ts";
+import { nextStep, type LiveSource } from "./cryptoReport.ts";
 import { type AnalystReport, type ReportSource, composeReport, escapeHtml } from "./reportComposer.ts";
 import { discoveryQueries, INTERESTS, isReportType, REPORT_TYPES, researchBrief, scoreReport, tierOf, TIER_NAME, type Quality, type ReportType } from "./researchStandard.ts";
 
@@ -167,73 +168,7 @@ Image direction:
   }
 }
 
-export async function runGeneration(opts: {
-  assetType: "stock" | "crypto";
-  topic: string;
-  ticker?: string;
-  extraUrls?: string[];
-  createdBy: string;
-  admin: SupabaseClient;
-  /** Which kind of research to write. Defaults to a deep dive. */
-  reportType?: ReportType | string;
-}) {
-  const { assetType, topic, ticker = "", extraUrls = [], createdBy, admin } = opts;
-  const reportType: ReportType = isReportType(opts.reportType) ? opts.reportType : "deep_dive";
-  const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-  if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
-
-  const year = new Date().getFullYear();
-  const baseQuery = `${topic} ${assetType === "crypto" ? "cryptocurrency on-chain fundamentals analyst report" : "stock equity research earnings outlook"} ${year}`;
-  const discoveryQuery = assetType === "crypto"
-    ? `${topic} low cap altcoin micro-cap memecoin high potential ${year}`
-    : `${topic} small-cap micro-cap penny stock catalyst breakout ${year}`;
-  const curated = assetType === "crypto" ? CURATED_CRYPTO : CURATED_STOCK;
-  // Search broadly: the topic itself, then primary sources, context or expectations, and the case against.
-  // Low-cap discovery sources are only worth reading when the brief is to find an opportunity.
-  const shuffled = [...curated].filter((u) => reportType === "opportunity" || tierOf(u) <= 3).sort(() => Math.random() - 0.5);
-  const tasks: Promise<any>[] = [
-    firecrawlSearch(baseQuery, 6),
-    ...discoveryQueries(reportType, assetType, `${topic}${ticker ? ` ${ticker}` : ""}`, year).map((q) => firecrawlSearch(q, 5)),
-    ...(reportType === "opportunity" ? [firecrawlSearch(discoveryQuery, 5)] : []),
-    ...shuffled.slice(0, 3).map((u) => firecrawlScrape(u)),
-    ...extraUrls.slice(0, 5).map((u) => firecrawlScrape(u)),
-  ];
-  const results = await Promise.all(tasks);
-  const seenUrl = new Set<string>();
-  // Primary and reputable sources first, so they get the most room in the context and the lowest numbers.
-  const sources: ScrapedSource[] = results.flat().filter((s): s is ScrapedSource => !!s && !!(s.markdown || s.excerpt) && !!s.url && !seenUrl.has(s.url) && !!seenUrl.add(s.url))
-    .sort((a, b) => tierOf(a.url) - tierOf(b.url)).slice(0, 18);
-
-  // Continuity: what FlowPulse said before on this, so the new report can confirm or update it.
-  const prior = await (async () => {
-    const pick = (cols: string) => { const q = admin.from("generated_research_reports").select(cols).eq("asset_type", assetType).order("created_at", { ascending: false }).limit(3); return ticker ? q.eq("ticker", ticker) : q.ilike("title", `%${topic.slice(0, 60).replace(/[%_]/g, "")}%`); };
-    let r: any = await pick("title, excerpt, report_date, status, intelligence");
-    if (r.error) r = await pick("title, excerpt, report_date, status");
-    return ((r.data ?? []) as any[]).map((p) => {
-      const t = p.intelligence?.thesis?.statement, k = p.intelligence?.thesis?.killers;
-      return `- ${p.report_date} (${p.status}): ${p.title}. ${p.excerpt ?? ""}${p.intelligence?.stance ? ` Stance: ${p.intelligence.stance}.` : ""}${t ? ` Thesis: ${t}` : ""}${Array.isArray(k) && k.length ? ` Thesis killers: ${k.join("; ")}` : ""}`;
-    }).join("\n");
-  })().catch(() => "");
-
-  const context = sources.map((s, i) =>
-    `### Source ${i + 1}: ${s.title ?? s.url}\nURL: ${s.url}\nTier ${tierOf(s.url)} (${TIER_NAME[tierOf(s.url)]})${s.date ? ` · dated ${String(s.date).slice(0, 10)}` : ""}\n${(s.markdown || s.excerpt || "").slice(0, tierOf(s.url) <= 2 ? 3200 : 2200)}`
-  ).join("\n\n---\n\n");
-
-  const reportDate = new Date().toISOString().slice(0, 10);
-  const systemPrompt = researchBrief(reportType, assetType);
-
-  const userPrompt = `ASSET TYPE: ${assetType}
-TOPIC / COMPANY / THEME: ${topic}${ticker ? ` (${ticker})` : ""}
-REPORT DATE: ${reportDate}
-REPORT TYPE: ${REPORT_TYPES[reportType]}
-
-PREVIOUS FLOWPULSE INTELLIGENCE ON THIS:
-${prior || "(none)"}
-
-RESEARCH CONTEXT (${sources.length} numbered sources):
-${context || "(no external sources could be retrieved — keep the report short, qualitative and say so in data_gaps)"}`;
-
-  const publishTool = {
+const publishTool = {
     type: "function",
     function: {
       name: "publish_report",
@@ -335,10 +270,10 @@ ${context || "(no external sources could be retrieved — keep the report short,
 
   // Gemini 2.5 Pro writes the report (quality matters most here); if it fails
   // or returns nothing usable, one cheaper Flash attempt is made.
-  const callAnalyst = async (model: string, feedback?: string): Promise<AnalystReport | null> => {
+export async function writeReport(model: string, systemPrompt: string, userPrompt: string, feedback?: string): Promise<AnalystReport | null> {
     const aiRes = await meteredFetch("research-report-generator", "https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
-      headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${Deno.env.get("LOVABLE_API_KEY")}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model,
         messages: [
@@ -363,27 +298,119 @@ ${context || "(no external sources could be retrieved — keep the report short,
     const parsed = args ? (() => { try { return JSON.parse(args); } catch { return null; } })() : null;
     if (!parsed?.title || !Array.isArray(parsed?.sections) || parsed.sections.length === 0) return null;
     return parsed as AnalystReport;
-  };
+  }
 
-  const reportSources: ReportSource[] = sources.map((s) => ({ url: s.url, title: s.title ?? null }));
   // The citations a report actually makes, counted from everything it wrote.
-  const citedIn = (r: AnalystReport) => {
+export function citations(r: AnalystReport, count: number): Set<number> {
     const text = JSON.stringify([r.sections, r.key_takeaways, r.what_happened, r.why_it_matters, r.thesis, r.contrarian, r.market_expectations, r.bottom_line, r.second_order]);
     const out = new Set<number>();
-    for (const m of text.matchAll(/\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]/g)) for (const n of m[1]!.split(",")) { const v = Number(n.trim()); if (v >= 1 && v <= sources.length) out.add(v); }
-    for (const k of r.key_metrics ?? []) if (Number(k.source) >= 1 && Number(k.source) <= sources.length) out.add(Number(k.source));
+    for (const m of text.matchAll(/\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]/g)) for (const n of m[1]!.split(",")) { const v = Number(n.trim()); if (v >= 1 && v <= count) out.add(v); }
+    for (const k of r.key_metrics ?? []) if (Number(k.source) >= 1 && Number(k.source) <= count) out.add(Number(k.source));
     return out;
-  };
+  }
 
+/** The parts of a saved report that come from its pages. */
+export const bodyOf = (pages: { title: string; html: string }[]) => pages.map((p, i) =>
+  `<section class="report-page" data-page="${i + 1}">
+       <header class="report-page-header"><span class="page-number">Page ${i + 1} of ${pages.length}</span><h2 class="page-title">${escapeHtml(p.title)}</h2></header>
+       <div class="report-page-body">${p.html}</div>
+     </section>`).join("\n");
+export const minutesOf = (pages: { html: string }[]) => Math.max(5, Math.round(pages.reduce((n, p) => n + p.html.replace(/<[^>]+>/g, " ").split(/\s+/).length, 0) / 220));
+export const factsOf = (parsed: AnalystReport, quality: Quality, type: ReportType, sources: ReportSource[]) => ({
+  report_type: type, score: quality.score, parts: quality.parts, claimed: quality.claimed, verdict: quality.verdict, failures: quality.failures, stance: parsed.stance, horizon: parsed.horizon ?? null,
+  thesis: parsed.thesis ?? null, thesis_update: parsed.thesis_update ?? null, catalysts: parsed.catalysts ?? [], watch_list: parsed.watch_list ?? [], interests: (parsed.interests ?? []).filter((x) => (INTERESTS as readonly string[]).includes(x)), bottom_line: parsed.bottom_line ?? null,
+  source_tiers: sources.map((x) => tierOf(x.url)),
+});
+
+/** What a report needs to be put together again after the CIO sends it back. Kept only while it is being checked. */
+export interface Work { context: string; sources: ReportSource[]; parsed: AnalystReport; type: ReportType; topic: string; ticker: string; date: string; score: Quality }
+
+export async function runGeneration(opts: {
+  assetType: "stock" | "crypto";
+  topic: string;
+  ticker?: string;
+  extraUrls?: string[];
+  createdBy: string;
+  admin: SupabaseClient;
+  /** Which kind of research to write. Defaults to a deep dive. */
+  reportType?: ReportType | string;
+  /** Crypto only: figures measured just before writing, and the question to answer. */
+  live?: LiveSource[];
+  question?: string;
+  /** A draft row already shown as being written, to fill in. */
+  rowId?: string;
+}) {
+  const { assetType, topic, ticker = "", extraUrls = [], createdBy, admin } = opts;
+  const reportType: ReportType = isReportType(opts.reportType) ? opts.reportType : "deep_dive";
+  const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+  if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
+
+  const year = new Date().getFullYear();
+  const baseQuery = `${topic} ${assetType === "crypto" ? "cryptocurrency on-chain fundamentals analyst report" : "stock equity research earnings outlook"} ${year}`;
+  const discoveryQuery = assetType === "crypto"
+    ? `${topic} low cap altcoin micro-cap memecoin high potential ${year}`
+    : `${topic} small-cap micro-cap penny stock catalyst breakout ${year}`;
+  const curated = assetType === "crypto" ? CURATED_CRYPTO : CURATED_STOCK;
+  // Search broadly: the topic itself, then primary sources, context or expectations, and the case against.
+  // Low-cap discovery sources are only worth reading when the brief is to find an opportunity.
+  const shuffled = [...curated].filter((u) => reportType === "opportunity" || tierOf(u) <= 3).sort(() => Math.random() - 0.5);
+  const tasks: Promise<any>[] = [
+    firecrawlSearch(baseQuery, 6),
+    ...discoveryQueries(reportType, assetType, `${topic}${ticker ? ` ${ticker}` : ""}`, year).map((q) => firecrawlSearch(q, 5)),
+    ...(reportType === "opportunity" ? [firecrawlSearch(discoveryQuery, 5)] : []),
+    ...shuffled.slice(0, 3).map((u) => firecrawlScrape(u)),
+    ...extraUrls.slice(0, 5).map((u) => firecrawlScrape(u)),
+  ];
+  // Crypto reports are written from figures measured now, not only from pages that quote old ones.
+  const results = await Promise.all(tasks), live = opts.live ?? [];
+  const seenUrl = new Set<string>();
+  // Primary and reputable sources first, so they get the most room in the context and the lowest numbers.
+  const sources: ScrapedSource[] = [...live, ...results.flat().filter((s): s is ScrapedSource => !!s && !!(s.markdown || s.excerpt) && !!s.url && !seenUrl.has(s.url) && !!seenUrl.add(s.url))
+    .sort((a, b) => tierOf(a.url) - tierOf(b.url)).slice(0, 18)];
+
+  // Continuity: what FlowPulse said before on this, so the new report can confirm or update it.
+  const prior = await (async () => {
+    const pick = (cols: string) => { const q = admin.from("generated_research_reports").select(cols).eq("asset_type", assetType).order("created_at", { ascending: false }).limit(3); return ticker ? q.eq("ticker", ticker) : q.ilike("title", `%${topic.slice(0, 60).replace(/[%_]/g, "")}%`); };
+    let r: any = await pick("title, excerpt, report_date, status, intelligence");
+    if (r.error) r = await pick("title, excerpt, report_date, status");
+    return ((r.data ?? []) as any[]).map((p) => {
+      const t = p.intelligence?.thesis?.statement, k = p.intelligence?.thesis?.killers;
+      return `- ${p.report_date} (${p.status}): ${p.title}. ${p.excerpt ?? ""}${p.intelligence?.stance ? ` Stance: ${p.intelligence.stance}.` : ""}${t ? ` Thesis: ${t}` : ""}${Array.isArray(k) && k.length ? ` Thesis killers: ${k.join("; ")}` : ""}`;
+    }).join("\n");
+  })().catch(() => "");
+
+  const context = sources.map((s, i) =>
+    `### Source ${i + 1}: ${s.title ?? s.url}\nURL: ${s.url}\nTier ${tierOf(s.url)} (${TIER_NAME[tierOf(s.url)]})${s.date ? ` · dated ${String(s.date).slice(0, 10)}` : ""}\n${(s.markdown || s.excerpt || "").slice(0, i < live.length ? 6000 : tierOf(s.url) <= 2 ? 3200 : 2200)}`
+  ).join("\n\n---\n\n");
+
+  const reportDate = new Date().toISOString().slice(0, 10);
+  const systemPrompt = researchBrief(reportType, assetType);
+
+  const userPrompt = `ASSET TYPE: ${assetType}
+TOPIC / COMPANY / THEME: ${topic}${ticker ? ` (${ticker})` : ""}
+REPORT DATE: ${reportDate}
+REPORT TYPE: ${REPORT_TYPES[reportType]}${opts.question ? `\nTHE QUESTION TO ANSWER: ${cleanForPrompt(opts.question, 600)}` : ""}
+
+PREVIOUS FLOWPULSE INTELLIGENCE ON THIS:
+${prior || "(none)"}
+
+RESEARCH CONTEXT (${sources.length} numbered sources):
+${context || "(no external sources could be retrieved — keep the report short, qualitative and say so in data_gaps)"}`;
+
+  const callAnalyst = (model: string, feedback?: string) => writeReport(model, systemPrompt, userPrompt, feedback);
+
+  const reportSources: ReportSource[] = sources.map((s) => ({ url: s.url, title: s.title ?? null }));
+  const citedIn = (r: AnalystReport) => citations(r, sources.length);
   // Score the draft. Below 70 it is researched again once with the reasons; still below 70, nothing is saved.
   let parsed = (await callAnalyst("google/gemini-2.5-pro")) ?? (await callAnalyst("google/gemini-2.5-flash"));
   if (!parsed) throw new Error("AI did not return a usable report");
   let quality: Quality = scoreReport(parsed, reportSources, citedIn(parsed));
-  if (quality.verdict === "rejected") {
+  // A weak crypto draft goes on to the CIO and is corrected in a run of its own, so no single run takes too long.
+  if (quality.verdict === "rejected" && assetType !== "crypto") {
     const again = await callAnalyst("google/gemini-2.5-pro", `Your draft scored ${quality.score}/100 against the FlowPulse research standard, below the 70 needed even to be reviewed. Fix these, using only the research context, then publish again:\n- ${quality.failures.join("\n- ")}\nIf the evidence can't support a major report, write report_type "update": a short, honest factual update.`).catch(() => null);
     if (again) { const q2 = scoreReport(again, reportSources, citedIn(again)); if (q2.score > quality.score) { parsed = again; quality = q2; } }
   }
-  if (quality.verdict === "rejected") throw new Error(`Not saved: the report scored ${quality.score}/100 against the research standard (70 needed). ${quality.failures.slice(0, 4).join(" ")}`);
+  if (quality.verdict === "rejected" && assetType !== "crypto") throw new Error(`Not saved: the report scored ${quality.score}/100 against the research standard (70 needed). ${quality.failures.slice(0, 4).join(" ")}`);
 
   const pages = composeReport(parsed, { assetType, topic, ticker, reportDate }, reportSources, quality);
   if (pages.length < 3) throw new Error("AI returned no usable analysis sections");
@@ -394,11 +421,10 @@ ${context || "(no external sources could be retrieved — keep the report short,
   const interests = (parsed.interests ?? []).filter((x) => (INTERESTS as readonly string[]).includes(x));
   const aiTags = [...new Set([...(Array.isArray(parsed.tags) ? parsed.tags.slice(0, 8).map(String) : []), ...interests, ...(quality.verdict === "premium" ? ["Premium"] : [])])].slice(0, 12);
   const finalType: ReportType = isReportType(parsed.report_type) ? parsed.report_type : reportType;
-  const intelligence = {
-    report_type: finalType, score: quality.score, parts: quality.parts, claimed: quality.claimed, verdict: quality.verdict, failures: quality.failures, stance: parsed.stance, horizon: parsed.horizon ?? null,
-    thesis: parsed.thesis ?? null, thesis_update: parsed.thesis_update ?? null, catalysts: parsed.catalysts ?? [], watch_list: parsed.watch_list ?? [], interests, bottom_line: parsed.bottom_line ?? null,
-    source_tiers: reportSources.map((x) => tierOf(x.url)),
-  };
+  const crypto = assetType === "crypto";
+  const work: Work = { context: context.slice(0, 60_000), sources: reportSources, parsed, type: finalType, topic, ticker, date: reportDate, score: quality };
+  // A crypto draft can't be published until the CIO has passed it: the database refuses anything under 75, so it is held at 74.
+  const intelligence = { ...factsOf(parsed, quality, finalType, reportSources), ...(crypto ? { cio: { state: "checking", round: 0 }, work } : {}) }, barred = crypto ? Math.min(quality.score, 74) : quality.score;
 
   const generatedHero = await createReportThumbnail({
     assetType,
@@ -444,12 +470,7 @@ ${context || "(no external sources could be retrieved — keep the report short,
   const heroId = pool[hashSeed % pool.length];
   const heroFallback = `https://images.unsplash.com/${heroId}?w=1600&q=80&auto=format&fit=crop`;
 
-  const combinedHtml = pages.map((p: any, i: number) =>
-    `<section class="report-page" data-page="${i + 1}">
-       <header class="report-page-header"><span class="page-number">Page ${i + 1} of ${pages.length}</span><h2 class="page-title">${escapeHtml(p.title)}</h2></header>
-       <div class="report-page-body">${p.html}</div>
-     </section>`
-  ).join("\n");
+  const combinedHtml = bodyOf(pages);
 
   const row = {
       asset_type: assetType,
@@ -465,14 +486,17 @@ ${context || "(no external sources could be retrieved — keep the report short,
       ai_score: Math.max(0, Math.min(5, Number(parsed.conviction ?? 3))),
       ai_tags: aiTags,
       sources: sources.map((s) => ({ url: s.url, title: s.title ?? null })),
-      reading_time_minutes: Math.max(5, Math.round(pages.reduce((n: number, p: any) => n + p.html.replace(/<[^>]+>/g, " ").split(/\s+/).length, 0) / 220)),
+      reading_time_minutes: minutesOf(pages),
       status: "draft",
       created_by: createdBy,
   };
   // The score, type and thesis are kept for the publishing bar and for the next report on the same subject.
-  let saved = await admin.from("generated_research_reports").insert({ ...row, intelligence, quality_score: quality.score, report_type: finalType }).select("id, slug, page_count").single();
-  if (saved.error && /intelligence|quality_score|report_type|column/i.test(saved.error.message)) saved = await admin.from("generated_research_reports").insert(row).select("id, slug, page_count").single();
+  const full = { ...row, intelligence, quality_score: barred, report_type: finalType }, back = "id, slug, page_count", table = () => admin.from("generated_research_reports");
+  let saved: any = await (opts.rowId ? table().update(full).eq("id", opts.rowId).select(back).single() : table().insert(full).select(back).single());
+  // Without the columns for the CIO's ruling a crypto draft couldn't be held back, so only company reports may be saved without them.
+  if (!crypto && saved.error && /intelligence|quality_score|report_type|column/i.test(saved.error.message)) saved = await table().insert(row).select(back).single();
   if (saved.error) throw saved.error;
+  if (crypto) await nextStep({ check: saved.data.id });
 
   return { report: saved.data, sourceCount: sources.length, pageCount: pages.length, quality: { score: quality.score, verdict: quality.verdict, failures: quality.failures, type: finalType } };
 }

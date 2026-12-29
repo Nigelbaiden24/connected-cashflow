@@ -11,7 +11,15 @@ export const REPORT_TYPES = {
   opportunity: "Opportunity Report",
   risk_alert: "Risk Alert",
   update: "Intelligence Update",
+  market_outlook: "Crypto Market Outlook",
+  fundamentals: "Project Fundamentals",
+  tokenomics: "Supply and Unlocks",
+  comparison: "Head to Head",
+  positioning: "Futures and Options Positioning",
+  onchain: "Network and On-Chain Activity",
 } as const;
+/** Written about crypto only, from live market figures as well as published sources. */
+export const CRYPTO_TYPES = ["market_outlook", "fundamentals", "tokenomics", "comparison", "positioning", "onchain"] as const;
 export type ReportType = keyof typeof REPORT_TYPES;
 export const isReportType = (v: unknown): v is ReportType => typeof v === "string" && v in REPORT_TYPES;
 
@@ -27,7 +35,25 @@ const SHAPE: Record<ReportType, string> = {
   opportunity: "Why It Is Interesting; The Evidence; How the Market Sees It; The Catalyst; Our Analysis (including what would invalidate the idea)",
   risk_alert: "What Happened; Which Thesis It Threatens and How; The Evidence; How Bad It Could Get; Our Analysis",
   update: "What Happened; Why It Matters; The Numbers. A short factual update of 2 to 3 sections when there is no significant new insight",
+  market_outlook: "The Market in Numbers (a table of size, bitcoin's share, 7-day, 30-day and one-year results); Bitcoin and Ethereum; Flows and Use (stablecoins, deposits, trading and fees by network); Futures and Options (who is crowded, what options imply); Which Coins and Sectors Led and Lagged; Rates, the Dollar and Policy; Where Price and Use Disagree; Our Analysis",
+  fundamentals: "What It Does and Who Pays; Fees, Income and What Reaches Holders (table); Supply, Unlocks and Who Holds It; Rivals on the Same Measures (table); Security, Control and Code; Our Analysis (what must be true for the current price to make sense)",
+  tokenomics: "Supply Today and Supply to Come (table with dates); Who Receives It; What Creates Demand for the Coin; How Past Unlocks Went; Our Analysis",
+  comparison: "What Each One Is For; Side by Side (one table, the same measures and dates for each); Where Each Is Stronger; What the Prices Already Assume; Our Analysis (which evidence would settle it, not which to buy)",
+  positioning: "Funding and Open Positions; Options and Implied Swings; Who Is on Each Side; What Happened After Similar Readings; Ease of Selling; Our Analysis",
+  onchain: "Activity and Users; Fees and What They Say About Demand; Money Moving In and Out; Security of the Network; Signs of False Use; Our Analysis",
 };
+
+/** Added for crypto. The firm isn't authorised by the FCA, so research for clients can't be a recommendation or a tip. */
+const CRYPTO_RULES = `
+
+CRYPTO RESEARCH FOR UK CLIENTS (these rules override anything above that conflicts)
+- LIVE FIGURES: sources marked "Live market data" were measured minutes ago. Use them for every current price, volume, supply, fee, funding, options and flow figure, and prefer them to a web page that disagrees. State the date of any older figure.
+- Test price against use. Ask whether fees, users, deposits and supply support the story, and say plainly where they don't.
+- Compare every key figure with something: its own past year, bitcoin over the same days, or a rival on the same measure.
+- Probabilities are your judgement. Show the reasoning, and never word a scenario as a forecast.
+- Never recommend, hint at or time a purchase or sale. No price targets, entry or exit levels, ratings, suggested holdings, "undervalued", "upside", "bullish", "opportunity" or urgency. "Our Analysis" says what the evidence supports, what it doesn't, and what would change that. The reader decides.
+- Give the case for and the case against equal care, whichever you find stronger. A reader who holds the coin and one who wouldn't touch it should both call it fair.
+- Explain each technical term in a few words the first time.`;
 
 /** The research standard the analyst works to, merged with FlowPulse's evidence and formatting rules. */
 export function researchBrief(type: ReportType, assetType: "stock" | "crypto"): string {
@@ -66,12 +92,14 @@ CHARTS: add a chart only when it shows something prose can't (history, growth, m
 
 SELF-AUDIT before you publish: is every major claim supported; are the sources credible and current; were expectations, history and other explanations considered; are bull, base and bear, risks and catalysts covered; is this analysis rather than aggregation; are calculations right; would a knowledgeable investor learn something; does it help someone make a better-informed decision? Then score it honestly in self_score. Below 75 it won't be published.
 
-Call the publish_report tool with the complete report.`;
+${assetType === "crypto" ? `${CRYPTO_RULES.trim()}
+
+` : ""}Call the publish_report tool with the complete report.`;
 }
 
 /** Tier 1 primary, 2 reputable press and specialist research, 3 industry and analysts, 4 social and unverified. */
-const TIER1 = /(^|\.)(sec\.gov|gov\.uk|gov|europa\.eu|ecb\.europa\.eu|bankofengland\.co\.uk|federalreserve\.gov|newyorkfed\.org|bls\.gov|bea\.gov|ons\.gov\.uk|imf\.org|worldbank\.org|oecd\.org|bis\.org|eia\.gov|iea\.org|londonstockexchange\.com|investegate\.co\.uk|nasdaq\.com|nyse\.com|hkex\.com\.hk|hkexnews\.hk|asx\.com\.au|jpx\.co\.jp|sedarplus\.ca|euronext\.com|deutsche-boerse\.com|six-group\.com|nseindia\.com|bseindia\.com|sgx\.com|esma\.europa\.eu|fca\.org\.uk|companieshouse\.gov\.uk|etherscan\.io|blockchain\.com|mempool\.space|defillama\.com|glassnode\.com|tokenterminal\.com|dune\.com)$/i;
-const TIER2 = /(^|\.)(ft\.com|bloomberg\.com|reuters\.com|wsj\.com|economist\.com|barrons\.com|cnbc\.com|marketwatch\.com|morningstar\.(com|co\.uk)|spglobal\.com|moodys\.com|fitchratings\.com|coindesk\.com|theblock\.co|messari\.io|kaiko\.com|galaxy\.com|nikkei\.com|handelsblatt\.com|thetimes\.co\.uk|telegraph\.co\.uk|axios\.com|fortune\.com|businessinsider\.com|semianalysis\.com)$/i;
+const TIER1 = /(^|\.)(sec\.gov|gov\.uk|gov|europa\.eu|ecb\.europa\.eu|bankofengland\.co\.uk|federalreserve\.gov|newyorkfed\.org|bls\.gov|bea\.gov|ons\.gov\.uk|imf\.org|worldbank\.org|oecd\.org|bis\.org|eia\.gov|iea\.org|londonstockexchange\.com|investegate\.co\.uk|nasdaq\.com|nyse\.com|hkex\.com\.hk|hkexnews\.hk|asx\.com\.au|jpx\.co\.jp|sedarplus\.ca|euronext\.com|deutsche-boerse\.com|six-group\.com|nseindia\.com|bseindia\.com|sgx\.com|esma\.europa\.eu|fca\.org\.uk|companieshouse\.gov\.uk|etherscan\.io|blockchain\.com|binance\.com|okx\.com|deribit\.com|kraken\.com|exchange\.coinbase\.com|mempool\.space|defillama\.com|glassnode\.com|tokenterminal\.com|dune\.com)$/i;
+const TIER2 = /(^|\.)(ft\.com|bloomberg\.com|reuters\.com|wsj\.com|economist\.com|barrons\.com|cnbc\.com|marketwatch\.com|morningstar\.(com|co\.uk)|spglobal\.com|moodys\.com|fitchratings\.com|coindesk\.com|coingecko\.com|theblock\.co|messari\.io|kaiko\.com|galaxy\.com|nikkei\.com|handelsblatt\.com|thetimes\.co\.uk|telegraph\.co\.uk|axios\.com|fortune\.com|businessinsider\.com|semianalysis\.com)$/i;
 const TIER4 = /(^|\.)(reddit\.com|x\.com|twitter\.com|stocktwits\.com|investorshub\.advfn\.com|t\.me|telegram\.org|youtube\.com|tiktok\.com|medium\.com|substack\.com|discord\.(gg|com)|facebook\.com|birdeye\.so|dexscreener\.com)$/i;
 const IR_PAGE = /^(ir|investors?|investor-relations)\./i;
 export function tierOf(url: string): 1 | 2 | 3 | 4 {
@@ -96,6 +124,12 @@ export function discoveryQueries(type: ReportType, assetType: "stock" | "crypto"
     sector: `${t} sector winners losers market share capital flows regulation ${year}`,
     breaking: `${t} latest news today market reaction`,
     risk_alert: `${t} warning investigation downgrade default exploit lawsuit ${year}`,
+    market_outlook: `crypto market week ahead interest rates dollar bitcoin ETF flows regulation ${year}`,
+    fundamentals: `${t} protocol revenue fees token holders audit governance ${year}`,
+    tokenomics: `${t} token unlock schedule vesting allocation emissions ${year}`,
+    comparison: `${t} compared fees users market share ${year}`,
+    positioning: `${t} futures funding open interest options expiry liquidations ${year}`,
+    onchain: `${t} active addresses fees stablecoin supply whales holders on-chain ${year}`,
     opportunity: assetType === "crypto" ? `${t} undervalued catalyst adoption ${year}` : `${t} undervalued catalyst small-cap ${year}`,
   };
   return [primary, byType[type] ?? context, contrary];
