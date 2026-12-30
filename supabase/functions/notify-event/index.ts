@@ -11,6 +11,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { identify } from "../_shared/guard.ts";
 import { inQuietHours } from "../_shared/cryptoAlerts/engine.ts";
 import { marketAlerts } from "../_shared/marketAlerts/handler.ts";
+import { coinOpinion } from "../_shared/coinOpinion/handler.ts";
 import { type PushMessage, type PushTarget, sendPush } from "../_shared/push.ts";
 
 const corsHeaders = {
@@ -56,6 +57,7 @@ async function memberSend(sb: any, id: string, sentBy: string | null): Promise<R
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (new URL(req.url).searchParams.get("do") === "alerts") return await marketAlerts(req); // has its own checks on who is asking
+  if (new URL(req.url).searchParams.get("do") === "coin") return await coinOpinion(req); // administrators only
   const caller = await identify(req);
   if (caller.kind !== "admin" && caller.kind !== "internal") return json({ error: "Admin access required" }, caller.kind === "user" ? 403 : 401);
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
