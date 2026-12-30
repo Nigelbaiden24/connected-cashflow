@@ -31,9 +31,14 @@ export async function measure(admin: any, id: string) {
   if (live.length < 3) { await save(admin, id, "writing", { excerpt: "Not finished.", intelligence: { cio: { state: "failed", round: 0, note: "The live market figures couldn't be read, so nothing was written. The free price service is probably busy. Try again in a few minutes.", at: new Date().toISOString() } } }); return; }
   if (await save(admin, id, "writing", { intelligence: { ...row.intelligence, live } })) await nextStep({ write: id });
 }
+/** What the CIO found wrong with reports held in the past month, so the next one doesn't repeat it. */
+export async function lessons(admin: any): Promise<string[]> {
+  const { data } = await table(admin).select("intelligence").eq("asset_type", "crypto").eq("intelligence->cio->>state", "held").gt("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString()).order("created_at", { ascending: false }).limit(8);
+  return [...new Set(((data ?? []) as any[]).flatMap((r) => (r.intelligence?.cio?.faults ?? []).slice(0, 3).map((f: Ruling["faults"][number]) => String(f.problem ?? "").replace(/\s+/g, " ").trim().slice(0, 240))).filter((x) => x.length > 12))].slice(0, 8);
+}
 export async function write(admin: any, id: string) {
   const row = await read(admin, id), a = row.intelligence?.asked, live = row.intelligence?.live; if (!a || !live || row.intelligence.cio?.state !== "writing") return;
-  try { await runGeneration({ assetType: "crypto", topic: a.topic, ticker: a.ticker ?? "", reportType: a.type, live, question: a.question, extraUrls: a.extraUrls, createdBy: a.by, admin, rowId: id }); }
+  try { await runGeneration({ assetType: "crypto", topic: a.topic, ticker: a.ticker ?? "", reportType: a.type, live, question: a.question, lessons: await lessons(admin), extraUrls: a.extraUrls, createdBy: a.by, admin, rowId: id }); }
   catch (e) { const note = String((e as Error).message ?? e).slice(0, 600); console.error("report failed:", note); await table(admin).update({ excerpt: "Not finished.", intelligence: { cio: { state: "failed", round: 0, note, at: new Date().toISOString() } } }).eq("id", id); }
 }
 

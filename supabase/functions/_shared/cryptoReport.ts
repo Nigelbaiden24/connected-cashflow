@@ -25,6 +25,24 @@ export async function coinsFor(named: string[], topic: string, ticker: string): 
   const hit = rows.filter((c) => same(c) && c.market_cap_rank).sort((a, b) => a.market_cap_rank - b.market_cap_rank)[0]; return hit && ID.test(hit.id) ? [hit.id] : [];
 }
 
+const pct = (n: number) => `${n > 0 ? "+" : ""}${Math.round(n * 10) / 10}%`, ok = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+const COIN_OF: Record<string, [string, string]> = { Ethereum: ["ETH", "ether"], Solana: ["SOL", "solana"], BSC: ["BNB", "BNB"], Tron: ["TRX", "TRON's coin"], Avalanche: ["AVAX", "avalanche"], Sui: ["SUI", "sui"] };
+/** 30-day price changes in dollars for the main networks' own coins. From Binance, because it answers at once. */
+async function monthOfPrices(): Promise<Record<string, number>> {
+  const rows = await Promise.all(Object.values(COIN_OF).map(async ([s]) => { const k = await politeGet(`https://data-api.binance.vision/api/v3/klines?symbol=${s}USDT&interval=1d&limit=31`), a = Number(k?.[0]?.[1]), z = Number(k?.[30]?.[4]); return a > 0 && z > 0 ? [[s, (z / a - 1) * 100] as const] : []; })); return Object.fromEntries(rows.flat());
+}
+/** Figures set against each other. Each line is arithmetic on two sources, and says what it can't show. This is where a report learns something no single chart says. */
+export function crossChecks(flows: any, strength: any, prices: Record<string, number>): string[] {
+  const out: string[] = [], coins = (flows?.stablecoins_by_network ?? []).filter((x: any) => ok(x.thirty_days_pct) && ok(x.dollar_coins_usd_bn)), added = coins.map((x: any) => ({ n: x.network, d: x.dollar_coins_usd_bn - x.dollar_coins_usd_bn / (1 + x.thirty_days_pct / 100) }));
+  if (added.length >= 4) { const up = added.filter((x: any) => x.d > 0).reduce((n: number, x: any) => n + x.d, 0), down = -added.filter((x: any) => x.d < 0).reduce((n: number, x: any) => n + x.d, 0), big = [...added].sort((a: any, b: any) => Math.abs(b.d) - Math.abs(a.d))[0];
+    out.push(`Dollar coins on the ${added.length} largest networks: networks that grew added $${up.toFixed(2)}bn and networks that shrank lost $${down.toFixed(2)}bn in 30 days, a net ${up >= down ? "gain" : "loss"} of $${Math.abs(up - down).toFixed(2)}bn. The largest change was ${big.n}, ${big.d > 0 ? "up" : "down"} $${Math.abs(big.d).toFixed(2)}bn. Losses on one network beside gains on another fit money moving between them, but coins can also be redeemed in one place and issued in another.`); }
+  for (const d of (flows?.deposits_by_network ?? []) as any[]) { const c = COIN_OF[d.network], p = c && prices[c[0]]; if (!c || !ok(p) || !ok(d.thirty_days_pct) || p <= -95) continue; const left = ((1 + d.thirty_days_pct / 100) / (1 + p / 100) - 1) * 100; if (Math.abs(left) >= 3) out.push(`Deposits on ${d.network} changed ${pct(d.thirty_days_pct)} in dollars over 30 days while ${c[1]} itself changed ${pct(p)}. If every deposit were in ${c[1]}, the amount deposited would have changed ${pct(left)}. Deposits in dollar coins don't move with the price, so the true figure probably lies between the two.`); }
+  const t = flows?.decentralised_trading?.against_the_30_days_before_pct, f = flows?.fees_paid_by_users?.against_the_30_days_before_pct; if (ok(t) && ok(f) && Math.abs(t - f) >= 5) out.push(`Decentralised trading changed ${pct(t)} on the month before and fees paid by users ${pct(f)}. ${f > t ? "Fees held up better than trading, so users paid more for each dollar traded, or paid it for something other than trading." : "Fees did worse than trading, so users paid less for each dollar traded, or other paid uses fell."}`);
+  const top = (flows?.fees_paid_by_users?.largest ?? []).filter((x: any) => ok(x.thirty_days_usd_m)), all = flows?.fees_paid_by_users?.thirty_days_usd_bn; if (top.length >= 3 && ok(all) && all > 0) { const three = top.slice(0, 3), share = (three.reduce((n: number, x: any) => n + x.thirty_days_usd_m, 0) / (all * 1000)) * 100; if (share <= 100) out.push(`The three projects whose users paid most (${three.map((x: any) => x.project).join(", ")}) took ${Math.round(share)}% of all fees counted. ${share >= 40 ? "A change at one of them can move the whole total." : "No single project decides the total."}`); }
+  const s = strength?.thirty_days, w = strength?.seven_days; if (s && w && ok(s.beat_bitcoin) && ok(w.beat_bitcoin)) out.push(`${s.beat_bitcoin} of ${s.coins_compared} large coins did better than bitcoin over 30 days, and ${w.beat_bitcoin} of ${w.coins_compared} over seven. ${Math.sign(s.beat_bitcoin / s.coins_compared - 0.5) !== Math.sign(w.beat_bitcoin / w.coins_compared - 0.5) ? "The two periods disagree, so a conclusion drawn from only one of them would be fragile." : "The two periods agree."} The middle coin changed ${pct(s.middle_coin_pct)} over 30 days against ${pct(s.bitcoin_pct)} for bitcoin.`);
+  return out;
+}
+
 const WIDE = new Set(["market_outlook", "macro", "sector", "onchain", "positioning"]);
 export async function liveSources(type: string, named: string[], topic: string, ticker: string): Promise<LiveSource[]> {
   const end = Date.now() + 105_000, late = <T>(p: Promise<T>): Promise<T | null> => Promise.race([p.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), Math.max(0, end - Date.now())))]);
@@ -35,12 +53,15 @@ export async function liveSources(type: string, named: string[], topic: string, 
   const given = (await late(quotes(coins))) ?? [];
   const [studies, wideData, coinData] = await Promise.all([
     Promise.all(coins.slice(0, 3).map((c) => late(study(c, true, given.find((q) => q.id === c))))),
-    wide ? (async () => ({ market: await tool("crypto_market"), flows: await tool("crypto_flows"), strength: await tool("crypto_strength"), network: coins.includes("bitcoin") ? await tool("bitcoin_network") : null }))() : (async () => ({ market: await tool("crypto_market"), flows: null, strength: null, network: null }))(),
+    wide ? (async () => ({ market: await tool("crypto_market"), flows: await tool("crypto_flows"), prices: await late(monthOfPrices()), strength: await tool("crypto_strength"), network: coins.includes("bitcoin") ? await tool("bitcoin_network") : null }))() : (async () => ({ market: await tool("crypto_market"), flows: null, prices: null, strength: null, network: null }))(),
     (async () => ({ facts: await facts("crypto_facts", { coins }), outlook: await facts("crypto_outlook", { coins, amounts: [1000] }), safety: wide ? [] : await Promise.all(coins.slice(0, 2).map((c) => tool("crypto_safety", { coin: c }))) }))(),
   ]);
   if (wideData.market) add("the whole crypto market", "https://www.coingecko.com/en/global-charts", wideData.market);
   if (wideData.flows) add("stablecoins, deposits, trading and fees by network", "https://defillama.com/chains", wideData.flows);
   if (wideData.strength) add("the 100 largest coins against bitcoin", "https://www.coingecko.com/en/coins/all", wideData.strength);
+  if (wideData.flows && !wideData.flows.error) {
+    const lines = crossChecks(wideData.flows, wideData.strength, wideData.prices ?? {}); if (lines.length) add("figures set against each other, our own arithmetic", "https://defillama.com/", lines.map((l) => `- ${l}`).join("\n"));
+  }
   if (wideData.network) add("the bitcoin network", "https://www.blockchain.com/explorer/charts", wideData.network);
   if (coinData.facts) add("supply, trading and fees", `https://www.coingecko.com/en/coins/${coins[0]}`, coinData.facts);
   if (coinData.outlook) add("yearly record in pounds", "https://finance.yahoo.com/markets/crypto/all/", coinData.outlook);

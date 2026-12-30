@@ -337,6 +337,8 @@ export async function runGeneration(opts: {
   /** Crypto only: figures measured just before writing, and the question to answer. */
   live?: LiveSource[];
   question?: string;
+  /** Crypto only: why recent reports were sent back, so this one doesn't repeat it. */
+  lessons?: string[];
   /** A draft row already shown as being written, to fill in. */
   rowId?: string;
 }) {
@@ -390,7 +392,9 @@ export async function runGeneration(opts: {
   const userPrompt = `ASSET TYPE: ${assetType}
 TOPIC / COMPANY / THEME: ${topic}${ticker ? ` (${ticker})` : ""}
 REPORT DATE: ${reportDate}
-REPORT TYPE: ${REPORT_TYPES[reportType]}${opts.question ? `\nTHE QUESTION TO ANSWER: ${cleanForPrompt(opts.question, 600)}` : ""}
+REPORT TYPE: ${REPORT_TYPES[reportType]}${opts.question ? `\nTHE QUESTION TO ANSWER: ${cleanForPrompt(opts.question, 600)}` : ""}${opts.lessons?.length ? `
+SENT BACK LATELY ON OTHER REPORTS. Don't repeat these faults:
+- ${opts.lessons.map((l) => cleanForPrompt(l, 260)).join("\n- ")}` : ""}
 
 PREVIOUS FLOWPULSE INTELLIGENCE ON THIS:
 ${prior || "(none)"}

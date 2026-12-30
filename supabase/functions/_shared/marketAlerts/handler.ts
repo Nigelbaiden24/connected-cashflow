@@ -1,10 +1,12 @@
 // Market alerts, reached as notify-event?do=alerts because the project has no room for another function. Administrators look for unusual coins, start an alert, approve it and send it. Members choose email and text.
 // The database makes the final checks (approve_market_alert), so nothing here can send an alert the CIO hasn't passed.
+// The timer, while automatic mode is on: { action: "tick" } with its key.
 // Administrators: { action: "status" | "scan" | "start" | "work" | "approve" | "deliver" }. The agent uses "start" with the service key.
 // Members: { action: "channels" | "send_code" | "confirm_code" }. Anyone with a stop link: { action: "stop", token } or &stop=token.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { identify, internalHeaders } from "../guard.ts";
 import { begin, readReported, stillTrue, work, type Row } from "./desk.ts";
+import { tick } from "./autopilot.ts";
 import { channels, deliver, sendText } from "./deliver.ts";
 import { scan } from "./study.ts";
 
@@ -23,6 +25,16 @@ async function run(sb: any, row: Row) {
   catch (e) { await sb.from("market_alerts").update({ note: `Stopped: ${(e as Error).message}` }).eq("id", row.id).eq("status", "working"); }
 }
 
+/** Phone, email and text for an alert already in members' accounts. */
+async function send(sb: any, id: string) {
+  const { data: s, error } = await sb.from("member_sends").select("id,alert,holding,notify,recalled_at").eq("id", id).maybeSingle(); if (error) throw error; if (!s?.alert) return { error: "That isn't a market alert." }; if (s.recalled_at) return { error: "That alert was taken back." };
+  const push = s.notify ? await fetch(`${env("SUPABASE_URL")}/functions/v1/notify-event`, { method: "POST", headers: internalHeaders(), body: JSON.stringify({ event: "member_send", id }) }).then((r) => r.json()).catch(() => ({ error: "The notification service didn't answer." })) : null;
+  const r = await deliver(sb, id, s.alert, s.holding ?? "", Date.now() + 80_000); if (r.left) later(again({ action: "deliver", id }));
+  return { app: push ? { sent: push.notified ?? 0, error: push.error } : null, ...r, set_up: channels() };
+}
+const watched = async (sb: any) => { const { data } = await sb.from("crypto_assets").select("id").eq("enabled", true); return [...new Set([...COINS, ...((data ?? []) as any[]).map((c) => c.id)])].slice(0, 30); };
+const inside = (path: string, body: unknown) => fetch(`${env("SUPABASE_URL")}/functions/v1/${path}`, { method: "POST", headers: internalHeaders(), body: JSON.stringify(body) }).then((r) => r.json());
+
 export async function marketAlerts(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return json({ error: "Use the link in the app." }, 405);
@@ -33,6 +45,12 @@ export async function marketAlerts(req: Request): Promise<Response> {
       if (!UUID.test(String(b.token))) return json({ error: "That link isn't complete. Copy the whole link from the message." }, 400);
       const off = b.channel === "email" ? { email: false } : b.channel === "text" ? { text: false } : { email: false, text: false }, { data, error } = await sb.from("member_alert_channels").update({ ...off, updated_at: new Date().toISOString() }).eq("stop_token", b.token).select("user_id"); if (error) throw error;
       return data.length ? json({ ok: true }) : json({ error: "That link is no longer in use. Sign in and check your alert settings." }, 404);
+    }
+    // The timed check. Only the timer, with its key, or an administrator can ask for it, and it does nothing unless the owner has switched it on.
+    if (b.action === "tick") {
+      const given = req.headers.get("x-engine-key"), { data: k } = given ? await sb.from("crypto_engine_key").select("key").single() : { data: null };
+      if (given ? !k?.key || given !== k.key : (await identify(req)).kind !== "admin") return json({ error: "Not allowed" }, 403);
+      later(tick(sb, { coins: () => watched(sb), run: (row) => later(again({ action: "work", id: row.id })), send: (id) => send(sb, id), notify: (id) => inside("notify-event", { event: "member_send", id }), report: (body) => inside("generate-research-report-ai", body) })); return json({ ok: true });
     }
     const who = await identify(req); if (who.kind === "anonymous") return json({ error: "Please sign in." }, 401);
     const admin = who.kind === "admin" || who.kind === "internal", me = who.kind === "internal" ? null : who.userId;
@@ -60,7 +78,7 @@ export async function marketAlerts(req: Request): Promise<Response> {
 
     if (!admin) return json({ error: "Admins only" }, 403);
     if (b.action === "status") return json(channels());
-    if (b.action === "scan") { const { data } = await sb.from("crypto_assets").select("id").eq("enabled", true); return json(await scan([...new Set([...COINS, ...((data ?? []) as any[]).map((c) => c.id)])].slice(0, 30))); }
+    if (b.action === "scan") { return json(await scan(await watched(sb))); }
     if (b.action === "start") {
       // Links from the agent were checked against its own reading before they got here. A person starting one by hand sends none.
       const row = await begin(sb, me ?? String(b.by), String(b.coin ?? ""), who.kind === "internal" ? readReported(b.reported, () => true) : []); if ("error" in row) return json(row);
@@ -69,13 +87,7 @@ export async function marketAlerts(req: Request): Promise<Response> {
     if (!UUID.test(String(b.id))) return json({ error: "Which alert?" }, 400);
     if (b.action === "work") { const { data: row, error } = await sb.from("market_alerts").update({ note: null }).eq("id", b.id).eq("status", "working").select("*").maybeSingle(); if (error) throw error; if (!row) return json({ error: "That alert is finished." }, 409); later(run(sb, row)); return json({ ok: true }); }
 
-    const send = async (id: string) => {
-      const { data: s, error } = await sb.from("member_sends").select("id,alert,holding,notify,recalled_at").eq("id", id).maybeSingle(); if (error) throw error; if (!s?.alert) return { error: "That isn't a market alert." }; if (s.recalled_at) return { error: "That alert was taken back." };
-      const push = s.notify ? await fetch(`${env("SUPABASE_URL")}/functions/v1/notify-event`, { method: "POST", headers: internalHeaders(), body: JSON.stringify({ event: "member_send", id }) }).then((r) => r.json()).catch(() => ({ error: "The notification service didn't answer." })) : null;
-      const r = await deliver(sb, id, s.alert, s.holding ?? "", Date.now() + 80_000); if (r.left) later(again({ action: "deliver", id }));
-      return { app: push ? { sent: push.notified ?? 0, error: push.error } : null, ...r, set_up: channels() };
-    };
-    if (b.action === "deliver") return json(await send(b.id));
+    if (b.action === "deliver") return json(await send(sb, b.id));
     if (b.action === "approve") {
       if (who.kind !== "admin") return json({ error: "Only a signed-in administrator can approve an alert." }, 403);
       const { data: row, error } = await sb.from("market_alerts").select("*").eq("id", b.id).maybeSingle(); if (error) throw error; if (!row) return json({ error: "That alert doesn't exist." }, 404);
@@ -83,7 +95,7 @@ export async function marketAlerts(req: Request): Promise<Response> {
       const mine = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), { global: { headers: { Authorization: req.headers.get("Authorization")! } }, auth: { persistSession: false } });
       const { data: r, error: e } = await mine.rpc("approve_market_alert", { _id: b.id, _holding: b.holding, _notify: b.notify !== false, _test: b.test === true, _dry: b.dry === true }); if (e) return json({ error: e.message }, 409);
       if (b.dry === true || r.already_sent) return json(r);
-      return json({ ...r, delivery: await send(r.id).catch((x: Error) => ({ error: x.message })) });
+      return json({ ...r, delivery: await send(sb, r.id).catch((x: Error) => ({ error: x.message })) });
     }
     return json({ error: "Unknown action" }, 400);
   } catch (e) {

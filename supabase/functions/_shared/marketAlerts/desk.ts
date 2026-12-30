@@ -13,13 +13,22 @@ export const stageLabel: Record<Stage, string> = { draft: "Drafting", revise: "T
 export function readReported(v: unknown, known: (u: string) => boolean): Reported[] {
   return (Array.isArray(v) ? v : []).slice(0, 3).flatMap((x: any): Reported[] => { const text = String(x?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 300), url = String(x?.url ?? "").trim(); return text.length > 15 && /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}([/?#]\S*)?$/i.test(url) && known(url) && !wordingProblem(text) ? [{ text, url }] : []; });
 }
+/** The reasons alerts were sent back or declined in the past month, newest first. This is how the desk learns from the owner and the CIO. */
+export async function lessons(sb: any): Promise<string[]> {
+  const { data } = await sb.from("market_alerts").select("status,note,cio").in("status", ["declined", "held"]).gt("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString()).order("created_at", { ascending: false }).limit(20);
+  return lessonsFrom(data ?? []);
+}
+export function lessonsFrom(rows: { status: string; note: string | null; cio: Check | null }[]): string[] {
+  const said = rows.flatMap((r) => [...(r.status === "declined" && r.note && !/^Stopped:/.test(r.note) ? [`The owner declined one: ${r.note}`] : []), ...(r.cio?.faults ?? []).map((f) => f.problem)]).map((x) => x.replace(/\s+/g, " ").trim().slice(0, 220)).filter((x) => x.length > 12);
+  return [...new Set(said)].slice(0, 8);
+}
 /** Starts an alert. Refused when nothing unusual has happened, or the same thing was raised in the last day and hasn't grown. */
 export async function begin(sb: any, by: string, coin: string, reported: Reported[]): Promise<Row | { error: string }> {
   const s = await study(coin.trim().toLowerCase()); if ("error" in s) return s;
   if (!s.triggers.length) return { error: `Nothing about ${s.coin.name} is unusual enough for an alert right now: ${s.facts[0]!.text} Alerts go out only when a fixed rule is met.` };
   const { data: before, error: e } = await sb.from("market_alerts").select("study,status").eq("asset_id", s.coin.id).in("status", ["working", "ready", "approved"]).gt("created_at", new Date(Date.now() - 86_400_000).toISOString()).limit(20); if (e) return { error: missing(e.message) };
   const same = (before ?? []).find((b: any) => b.study.triggers[0]?.id === s.triggers[0]!.id && Math.sign(b.study.change_24h) === Math.sign(s.change_24h) && Math.abs(s.change_24h) < Math.abs(b.study.change_24h) * 1.5); if (same) return { error: `An alert about the same thing for ${s.coin.name} was raised in the last 24 hours, and the move hasn't grown by half since. Another would repeat it.` };
-  const { data, error } = await sb.from("market_alerts").insert({ asset_id: s.coin.id, created_by: by, study: s, reported, stage: "draft", expires_at: new Date(Date.parse(s.at) + LASTS).toISOString() }).select("*").single(); return error ? { error: missing(error.message) } : data;
+  const { data, error } = await sb.from("market_alerts").insert({ asset_id: s.coin.id, created_by: by, study: { ...s, lessons: await lessons(sb) }, reported, stage: "draft", expires_at: new Date(Date.parse(s.at) + LASTS).toISOString() }).select("*").single(); return error ? { error: missing(error.message) } : data;
 }
 export const missing = (m: string) => (/market_alerts|schema cache/.test(m) ? "Market alerts aren't installed on the live database yet: update 20270102090000_market_alerts needs applying." : m);
 
