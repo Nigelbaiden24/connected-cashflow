@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { requireUser } from "../_shared/guard.ts";
 import { meteredFetch } from "../_shared/metered.ts";
-import "https://deno.land/x/xhr@0.1.0/mod.ts";
+import { meeting } from "../_shared/meeting/handler.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -9,6 +9,8 @@ const corsHeaders = {
 };
 
 serve(async (req) => {
+  // Live meetings with the two AI members of staff share this function.
+  if (new URL(req.url).searchParams.get("do") === "meeting") return await meeting(req);
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }

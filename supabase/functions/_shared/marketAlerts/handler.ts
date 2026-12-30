@@ -7,6 +7,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { identify, internalHeaders } from "../guard.ts";
 import { begin, readReported, stillTrue, work, type Row } from "./desk.ts";
 import { tick } from "./autopilot.ts";
+import { sendPush } from "../push.ts";
 import { channels, deliver, sendText } from "./deliver.ts";
 import { scan } from "./study.ts";
 
@@ -47,9 +48,14 @@ export async function marketAlerts(req: Request): Promise<Response> {
       return data.length ? json({ ok: true }) : json({ error: "That link is no longer in use. Sign in and check your alert settings." }, 404);
     }
     // The timed check. Only the timer, with its key, or an administrator can ask for it, and it does nothing unless the owner has switched it on.
-    if (b.action === "tick") {
+    if (b.action === "tick" || b.action === "meeting_reminder") {
       const given = req.headers.get("x-engine-key"), { data: k } = given ? await sb.from("crypto_engine_key").select("key").single() : { data: null };
       if (given ? !k?.key || given !== k.key : (await identify(req)).kind !== "admin") return json({ error: "Not allowed" }, 403);
+      if (b.action === "meeting_reminder") {
+        const { data, error } = await sb.rpc("agent_meetings_claim"); if (error) throw error;
+        for (const t of data ?? []) await sendPush(sb, { topic: "admin", title: "Your meeting with Marcus and Amara", body: `It's set for ${String(t.at_time).slice(0, 5)}. They're ready when you are.`, url: "https://stanfordberkswell.co.uk/flowpulse/admin?tab=team-meeting", ttl: 3600 }, { userIds: [t.user_id], ignorePreferences: true });
+        return json({ ok: true, reminded: (data ?? []).length });
+      }
       later(tick(sb, { coins: () => watched(sb), run: (row) => later(again({ action: "work", id: row.id })), send: (id) => send(sb, id), notify: (id) => inside("notify-event", { event: "member_send", id }), report: (body) => inside("generate-research-report-ai", body) })); return json({ ok: true });
     }
     const who = await identify(req); if (who.kind === "anonymous") return json({ error: "Please sign in." }, 401);

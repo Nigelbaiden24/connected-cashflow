@@ -418,6 +418,9 @@ async function runAction(sb: SupabaseClient, name: string, a: any, auth: string,
   throw new Error(`Unknown action ${name}`);
 }
 
+/** A question from a live meeting may only look things up: speech can be misheard, so nothing is started, saved or sent from one. */
+const MEETING_READS = new Set(["crypto_market", "crypto_flows", "crypto_strength", "crypto_facts", "crypto_outlook", "crypto_safety", "crypto_exit", "crypto_portfolio", "bitcoin_network", "price_history", "rates_and_economy", "web_research", "read_web_page", "research_record", "scan_market", "market_alerts", "reports_desk", "sent_to_members", "year_case"]);
+
 // ─── Entry ────────────────────────────────────────────────────────────────
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -464,7 +467,7 @@ Deno.serve(async (req) => {
       { role: "system", content: `${cio ? CIO_BRIEF : expert ? EXPERT_BRIEF + DESK_BRIEF + INTEL_BRIEF + OFFICIAL_BRIEF + XRAY_BRIEF + LAB_BRIEF + AFRICA_BRIEF + CIO_NOTE + SEND_BRIEF : PLAYBOOK}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}` },
       ...history,
     ];
-    const all = [...READ_TOOLS, ...ACTION_TOOLS], every = [...EXPERT_TOOLS, ...DESK_TOOLS, ...INTEL_TOOLS, ...OFFICIAL_TOOLS, ...XRAY_TOOLS, ...LAB_TOOLS, ...AFRICA_TOOLS, ...CIO_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))], tools = cio ? every.filter((t) => CIO_USES.has(t.function.name)) : expert ? every : all, allowed = new Set(tools.map((t) => t.function.name));
+    const all = [...READ_TOOLS, ...ACTION_TOOLS], every = [...EXPERT_TOOLS, ...DESK_TOOLS, ...INTEL_TOOLS, ...OFFICIAL_TOOLS, ...XRAY_TOOLS, ...LAB_TOOLS, ...AFRICA_TOOLS, ...CIO_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))], meeting = body?.context === "team-meeting", tools = meeting ? every.filter((t) => MEETING_READS.has(t.function.name)) : cio ? every.filter((t) => CIO_USES.has(t.function.name)) : expert ? every : all, allowed = new Set(tools.map((t) => t.function.name));
     const session = new ExpertSession(sb, auth, caller.userId);
     for (const m of history) session.meet(m.content);
     const conversation = /^[0-9a-f-]{36}$/i.test(String(body?.conversation_id)) ? String(body.conversation_id) : null, desk = new Desk(sb, auth, caller.userId, session, conversation), chief = new CioDesk(sb, caller.userId, session), lab = new LabDesk(sb, caller.userId, session), intel = new OpportunityDesk(sb, caller.userId, session, conversation, (c) => challenge(c)), xray = new XrayDesk(session, (doc, kind, title, n) => desk.saveDoc(doc, kind, title, n), { valuation: (n) => lab.valuation(n), challenge: (c) => challenge(c), keep: (x, view, id) => lab.keep(x, view, id) });

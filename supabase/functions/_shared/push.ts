@@ -11,6 +11,8 @@ export interface PushMessage {
   topic: PushTopic;
   /** In-app route opened when the notification is tapped, e.g. /investor/stock-research?report=… */
   route?: string;
+  /** Full address for a computer, when the page is on another of our sites. */
+  url?: string;
   data?: Record<string, unknown>;
   imageUrl?: string;
   /** Seconds a phone that is off may still receive it. */
@@ -99,7 +101,7 @@ export async function sendPush(sb: any, msg: PushMessage, target: PushTarget = {
       contents: { en: msg.body.slice(0, 400) },
       // The app opens `route` itself on tap; web browsers use web_url.
       data: { ...(msg.data ?? {}), topic: msg.topic, ...(route ? { route } : {}) },
-      ...(route ? { web_url: `${SITE}${route}` } : {}),
+      ...(msg.url || route ? { web_url: msg.url ?? `${SITE}${route}` } : {}),
       ...(msg.imageUrl ? { big_picture: msg.imageUrl, ios_attachments: { image: msg.imageUrl }, chrome_web_image: msg.imageUrl } : {}),
       ios_badgeType: "Increase",
       ios_badgeCount: 1,
