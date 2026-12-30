@@ -1,7 +1,7 @@
 // The AI assistant on the public Stanford Berkswell website. Every message, reply and action is recorded in site_chat_*.
 //   { action: "message", text, page, session? }   streams the reply as server-sent events: session, text, done or error
 //   { action: "event", session, kind, detail }    records a click or other action
-//   { action: "contact", session, name, email, phone, consent }  saves their details, raises an enquiry and sends them to the CRM
+//   { action: "contact", session, name, email, phone, consent, marketing }  saves their details, raises an enquiry and sends them to the CRM
 //   { action: "crm", chat }   for an administrator: sends one chat's details to the CRM again
 // Public by design, so everything is checked here. The conversation is read from the database, never taken from the browser.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
@@ -22,7 +22,7 @@ const page = (v: unknown) => { const p = clean(v, 200); return /^\/(?![/\\])/.te
 const hash = async (s: string) =>
   [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const COLUMNS = "id,token,side,asset_classes,wants,budget,timescale,experience,summary,visitor_name,visitor_email,visitor_phone,contact_consent_at,message_count,ip_hash";
+const COLUMNS = "id,token,side,asset_classes,wants,budget,timescale,experience,summary,visitor_name,visitor_email,visitor_phone,contact_consent_at,marketing_consent_at,message_count,ip_hash";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -75,7 +75,7 @@ Deno.serve(async (req) => {
       if (phone && phone.replace(/\D/g, "").length < 7) return json({ error: "Enter a valid phone number, or leave it empty." }, 400);
       if (body.consent !== true) return json({ error: "Please agree to being contacted." }, 400);
       const now = new Date().toISOString();
-      const contact = { visitor_name: name, visitor_email: email, visitor_phone: phone || null };
+      const contact = { visitor_name: name, visitor_email: email, visitor_phone: phone || null, marketing_consent_at: body.marketing === true ? now : null };
       // Claimed first, so pressing Send twice can't raise two enquiries.
       const { data: claimed } = must(await sb.from("site_chat_sessions").update({ ...contact, contact_consent_at: now, last_at: now, score: scoreOf({ ...session, ...contact }) })
         .eq("id", session.id).is("contact_consent_at", null).select("id"));
@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
         message: `From the website assistant.\n\n${facts.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("\n") || "No details were given in the chat."}\n\nThe full conversation is in Website chats (${session.id.slice(0, 8)}).`,
       });
       if (error) {
-        await sb.from("site_chat_sessions").update({ contact_consent_at: null }).eq("id", session.id);
+        await sb.from("site_chat_sessions").update({ contact_consent_at: null, marketing_consent_at: null }).eq("id", session.id);
         throw error;
       }
       await log("event", "contact_sent");

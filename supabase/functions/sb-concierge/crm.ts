@@ -12,7 +12,7 @@ export async function signature(secret: string, body: string, at = Math.floor(Da
 export function leadEvent(s: any, messages: { role: string; content: string }[]) {
   return {
     type: "lead.created", id: s.id, site: "Stanford Berkswell",
-    lead: { name: s.visitor_name, email: s.visitor_email, phone: s.visitor_phone, consent_at: s.contact_consent_at, side: s.side, interests: s.asset_classes ?? [], wants: s.wants, budget: s.budget, timescale: s.timescale, experience: s.experience, summary: s.summary, score: s.score, page: s.first_page },
+    lead: { name: s.visitor_name, email: s.visitor_email, phone: s.visitor_phone, consent_at: s.contact_consent_at, marketing_consent_at: s.marketing_consent_at ?? null, side: s.side, interests: s.asset_classes ?? [], wants: s.wants, budget: s.budget, timescale: s.timescale, experience: s.experience, summary: s.summary, score: s.score, page: s.first_page },
     conversation: messages.filter((m) => m.role === "visitor" || m.role === "assistant").slice(-40).map((m) => ({ from: m.role, text: m.content })),
   };
 }
