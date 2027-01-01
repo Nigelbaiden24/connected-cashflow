@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { meteredFetch } from "../_shared/metered.ts";
+import { identify } from "../_shared/guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -31,6 +32,9 @@ serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+
+  // The caller names the subject and each new one costs credits, so only signed-in people can ask.
+  if ((await identify(req)).kind === "anonymous") return new Response(JSON.stringify({ error: "Please sign in first" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
   try {
     const { category } = await req.json();

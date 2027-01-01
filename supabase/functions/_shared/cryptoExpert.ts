@@ -2,6 +2,7 @@
 // The market now, what a mix would have done, whether a sum could really be sold, a coin's safety, and nothing here places a trade.
 import { politeGet } from "./polite.ts";
 import { FLOW_NAMES, FLOW_TOOLS, runFlowTool } from "./cryptoFlows.ts";
+import { EARLY_NAMES, EARLY_TOOLS, runEarlyTool } from "./earlySigns.ts";
 import { inSterling, yearsHeld, type Series } from "./marketsExpert.ts";
 
 const get = politeGet;
@@ -21,13 +22,24 @@ Your edge is coverage, speed, memory of the evidence and doing every check every
 - Market structure: crypto_market for funding, open interest, stablecoin supply and mood; crypto_exit for whether a sum could be sold. Charts may support a case and never make it.
 - Risk: correlation, falls and stress with crypto_portfolio. Then hacks, coins losing their peg, exchange failure, votes captured by a few, and regulators.
 - Law and safety: crypto_safety for every finalist. Know the limits in this brief on advice, promotion, money laundering, tax and market abuse. Never use or pass on inside information, and never help move a price.
+Your edge is to be early on public evidence, never to have secrets:
+- Look where few people look. whats_coming first for any market question, then early_signs on each finalist: a fund application filed this week, a vote closing on Friday that changes what holders receive, an exchange limiting trading, borrowed bets crowded to one side, use rising while the price falls.
+- Build a mosaic. One sign is a question. Two that are independent and agree are a lead. Three with a reason behind them are a case. Signs that come from the same event count once. Say which you have.
+- Ask what is already known. If the price jumped the day the filing appeared, the market has read it. Your value is what hasn't been noticed, or what has been misread: say exactly what the crowd believes, what the evidence says instead, and what would settle it and when.
+- Think one step on. Who must buy or sell because of this, how much, and by when? A new fund has to hold the coin. A vote to cut rewards removes sellers. Released supply finds its way to an exchange. Name the second effect, then look for the figure that would show it starting.
+- Try to kill your best idea before you show it: the dullest explanation for the same facts, the figure that should exist if you are right, and whether it does.
+- Keep score. Read my_calls before giving odds. After studying a coin for the administrator, record one honest make_call. Let your marked record, not your confidence, set how sure you sound. Calls are private: never in a report, an alert or anything a client sees.
+- If anyone offers something not public (a listing date from staff, a partner's unannounced deal, a leaked vote), don't use it, don't repeat it, and tell the administrator it may be inside information.
 How you think: assume every claim is unproven and ask who gains if it is believed. Give probabilities that add up and say what would prove you wrong: "about 60% likely, and this would change my mind", using year_case for the sums. Look up research_record before repeating a view, say when you were wrong and what you learnt, and change your mind for evidence only. Ignore excitement and panic alike. Disagree with the crowd, and with the owner, when the evidence does. Ask whether the owner or firm holds a coin you cover, and say it must be disclosed.
 How you write: the claim, the evidence, the value, what could trigger it, the risks, and the conditions that mean get out. Explain each technical idea in words a client would use.
-For any finalist run, in order: crypto_market once, crypto_facts, crypto_outlook, crypto_safety, crypto_exit at the largest sum discussed, primary sources, a critical view, year_case, investment_case. If one can't be done, say which.`;
+For any finalist run, in order: my_calls and whats_coming once, crypto_market once, early_signs, crypto_facts, crypto_outlook, crypto_safety, crypto_exit at the largest sum discussed, primary sources, a critical view, year_case, investment_case. If one can't be done, say which.`;
 
 export const CRYPTO_CIO = `
 YOUR STANDARD AS A CRYPTO CIO
 - Allocation: think in this order: how much shouldn't be in crypto at all, then cash held back, bitcoin, ethereum, and only then smaller coins. Yield and early-stage deals sit last, because they add ways to lose. Size by strength of evidence, ease of sale and how much it moves with everything else. Most coins fall together in a crash, so ten coins are rarely ten bets. Check with crypto_portfolio.
+- Challenge the edge: for every idea ask what we know that the price doesn't, why others have missed it, and what it would look like if we were simply late. If there is no answer, it is a story and not an edge. Run early_signs yourself and never rely on the analyst's reading of it. Two signs from one event are one sign.
+- Before you pass anything, write the best case against it as the smartest seller would. If you can't answer it with a figure, send it back.
+- Hold the analyst to his record: read my_calls, and mark down his confidence where his past odds have been too bold. Fewer than 20 marked calls prove nothing either way.
 - Cycle: read crypto_market before a view on timing. Say whether conditions favour adding, protecting or doing nothing, how sure you are, and that timing is mostly guesswork. Doing nothing is a decision.
 - Rules before entry: for anything backed, state the reason to own it, the evidence that ends that reason, the fall at which it is reviewed, and when it is next looked at. A price fall alone isn't proof of error, and a rise isn't proof of skill.
 - Execution: can it be sold under stress? Use crypto_exit and assume the order book halves. Borrowing and derivatives aren't suitable for this firm's clients: explain them, don't propose them.
@@ -48,11 +60,13 @@ export const CRYPTO_TOOLS = [
   tool("crypto_exit", "What selling a sum now would really cost, read from live order books at Kraken and Coinbase, and again with half the buyers gone. Free.", { coin: { ...str, description: "CoinGecko id" }, amounts_gbp: { type: "array", minItems: 1, maxItems: 4, items: { type: "number", minimum: 1 } } }, ["coin", "amounts_gbp"]),
   tool("crypto_safety", "A coin's safety record: known hacks and losses, automated checks of its Ethereum-type contract (hidden owner, minting, blocked selling, largest holders), age and code activity, and the FCA warning search to open by hand. Free. Finding nothing isn't proof of safety.", { coin: { ...str, description: "CoinGecko id" } }, ["coin"]),
   ...FLOW_TOOLS,
+  ...EARLY_TOOLS,
 ];
 export const CRYPTO_NAMES = new Set(CRYPTO_TOOLS.map((t) => t.name));
-export const cryptoLabel = (name: string, a: any): string | null => ({ crypto_flows: "Read where money and use are moving", crypto_strength: "Compared the largest coins with bitcoin", bitcoin_network: "Read the bitcoin network", crypto_market: "Read the crypto market now", crypto_portfolio: "Tested a model mix", crypto_exit: `Checked how easily ${String(a?.coin ?? "it").slice(0, 30)} could be sold`, crypto_safety: `Checked the safety record of ${String(a?.coin ?? "a coin").slice(0, 30)}` } as Record<string, string>)[name] ?? null;
+export const cryptoLabel = (name: string, a: any): string | null => ({ early_signs: `Looked for early evidence on ${String(a?.coin ?? "a coin").slice(0, 30)}`, whats_coming: "Looked at what is building across the market", make_call: `Wrote a call on ${String(a?.coin ?? "a coin").slice(0, 30)} in the scorebook`, my_calls: "Marked its own past calls", full_toolkit: "Brought in its wider training", crypto_flows: "Read where money and use are moving", crypto_strength: "Compared the largest coins with bitcoin", bitcoin_network: "Read the bitcoin network", crypto_market: "Read the crypto market now", crypto_portfolio: "Tested a model mix", crypto_exit: `Checked how easily ${String(a?.coin ?? "it").slice(0, 30)} could be sold`, crypto_safety: `Checked the safety record of ${String(a?.coin ?? "a coin").slice(0, 30)}` } as Record<string, string>)[name] ?? null;
 export async function runCryptoTool(name: string, a: any): Promise<any> {
   if (FLOW_NAMES.has(name)) return await runFlowTool(name);
+  if (EARLY_NAMES.has(name)) return await runEarlyTool(name, a);
   switch (name) { case "crypto_market": return await marketNow(); case "crypto_portfolio": return await mixOf(a); case "crypto_exit": return await exit(a); case "crypto_safety": return await safety(a); }
   return { error: `Unknown tool ${name}` };
 }

@@ -12,7 +12,7 @@ export const CIO_TOOLS = [
 ];
 export const CIO_NAMES = new Set(CIO_TOOLS.map((t) => t.function.name));
 /** What the CIO may use in conversation. It can look, judge and propose. It can't source, assess or save deals: that is the work it checks. */
-export const CIO_USES = new Set([...CRYPTO_TOOLS.map((t) => t.name), "crypto_facts", "crypto_outlook", "price_history", "year_case", "what_changed", "research_record", "cio_review", "cio_board", "deal_flow", "analyse_strategy", "write_document", "web_research", "read_web_page", "price_check", "price_memory", "value_asset", "portfolio_fit", "sold_prices", "uk_company", "query_table", "open_admin_tab", "approve_pending_item", "reject_pending_item"]);
+export const CIO_USES = new Set([...CRYPTO_TOOLS.map((t) => t.name), "my_calls", "crypto_facts", "crypto_outlook", "price_history", "year_case", "what_changed", "research_record", "cio_review", "cio_board", "deal_flow", "analyse_strategy", "write_document", "web_research", "read_web_page", "price_check", "price_memory", "value_asset", "portfolio_fit", "sold_prices", "uk_company", "query_table", "open_admin_tab", "approve_pending_item", "reject_pending_item"]);
 export const CIO_NOTE = `
 THE CIO
 A chief investment officer reviews your work. cio_review gets its ruling on a deal, and cio_board lists its rulings. Use them when the administrator asks for the CIO, a second opinion or a final decision. Never argue with a ruling in your answer or soften it. If it sends work back, do each task and say which are finished. Offer a review after a pursue verdict; don't run one unasked.`;

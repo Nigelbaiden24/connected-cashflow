@@ -54,8 +54,10 @@ export async function liveSources(type: string, named: string[], topic: string, 
   const [studies, wideData, coinData] = await Promise.all([
     Promise.all(coins.slice(0, 3).map((c) => late(study(c, true, given.find((q) => q.id === c))))),
     wide ? (async () => ({ market: await tool("crypto_market"), flows: await tool("crypto_flows"), prices: await late(monthOfPrices()), strength: await tool("crypto_strength"), network: coins.includes("bitcoin") ? await tool("bitcoin_network") : null }))() : (async () => ({ market: await tool("crypto_market"), flows: null, prices: null, strength: null, network: null }))(),
-    (async () => ({ facts: await facts("crypto_facts", { coins }), outlook: await facts("crypto_outlook", { coins, amounts: [1000] }), safety: wide ? [] : await Promise.all(coins.slice(0, 2).map((c) => tool("crypto_safety", { coin: c }))) }))(),
+    (async () => ({ early: wide ? null : await tool("early_signs", { coin: coins[0] }), facts: await facts("crypto_facts", { coins }), outlook: await facts("crypto_outlook", { coins, amounts: [1000] }), safety: wide ? [] : await Promise.all(coins.slice(0, 2).map((c) => tool("crypto_safety", { coin: c }))) }))(),
   ]);
+  // Filings, votes and notices are facts a client can check. Which way each one leans is a view, so it stays out of reports.
+  if (coinData.early?.signs) for (const s of coinData.early.signs) if (["filings", "votes", "exchange"].includes(s.kind) && s.items?.length) add(`${s.kind === "filings" ? "US filings" : s.kind === "votes" ? "governance votes" : "exchange notices"} naming ${coinData.early.name}`, s.source, { says: s.says, items: s.items, limits: s.weakness });
   if (wideData.market) add("the whole crypto market", "https://www.coingecko.com/en/global-charts", wideData.market);
   if (wideData.flows) add("stablecoins, deposits, trading and fees by network", "https://defillama.com/chains", wideData.flows);
   if (wideData.strength) add("the 100 largest coins against bitcoin", "https://www.coingecko.com/en/coins/all", wideData.strength);

@@ -1,6 +1,7 @@
 // Strategy analysis of one sourced deal: reads its listing and a few other pages, confirms the figures, works out each way
 // of making money (engine.ts), then explains the case for and against. About 3 searches, 5 page reads and 2 AI calls.
 // The result is for administrators only and is kept in deal_strategies, never in the deal's public record.
+import { BEST, OLDER } from "../models.ts";
 import { meteredFetch } from "../metered.ts";
 import { clean, evidenceOf, groundText, human, numbersIn, type Deal } from "../dealPackage/content.ts";
 import { growthRates, pct, priceRange, type Comp } from "../dealPackage/finance.ts";
@@ -36,6 +37,7 @@ export async function ask(fn: string, model: string, messages: unknown, tool: an
   let r: Response;
   try { r = await meteredFetch(fn, "https://ai.gateway.lovable.dev/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(75_000), body: JSON.stringify({ model, messages, tools: [tool], tool_choice: { type: "function", function: { name: tool.function.name } } }) }); } catch { return null; }
   if (r.status === 402 || r.status === 429) throw new PricingPaused("Today's AI limit or credits have run out.");
+  if ((r.status === 400 || r.status === 404) && model === BEST) return await ask(fn, OLDER, messages, tool);
   if (!r.ok) return null;
   try { return JSON.parse((await r.json()).choices[0].message.tool_calls[0].function.arguments); } catch { return null; }
 }

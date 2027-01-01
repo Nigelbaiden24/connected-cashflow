@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { meteredFetch } from "../_shared/metered.ts";
+import { identify } from "../_shared/guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -48,6 +49,9 @@ const handler = async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+
+  // Free text goes to a paid AI service, so only signed-in people can use it.
+  if ((await identify(req)).kind === "anonymous") return new Response(JSON.stringify({ error: "Please sign in first" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
   try {
     const { texts, targetLanguage }: TranslateRequest = await req.json();

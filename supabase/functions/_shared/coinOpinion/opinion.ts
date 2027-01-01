@@ -4,8 +4,9 @@ import { clean, groundText, numbersIn } from "../dealPackage/content.ts";
 import { CRYPTO_ANALYST, CRYPTO_CIO, runCryptoTool } from "../cryptoExpert.ts";
 import { CIO_FOCUS } from "../focus.ts";
 import { runMarketTool } from "../marketsExpert.ts";
+import { BEST } from "../models.ts";
 
-export const MODEL = "google/gemini-2.5-pro";
+export const MODEL = BEST;
 export const VIEWS = ["study", "watch", "leave_out", "not_enough"] as const;
 export type View = (typeof VIEWS)[number];
 export interface Marcus { view: View; confidence: "High" | "Medium" | "Low"; headline: string; what: string; for: string[]; against: string[]; holders: string; wrong_if: string[]; limited: string | null }
@@ -38,12 +39,12 @@ const RULES = `RULES
 /** Live and free. A coin with no price gives null, so nothing is spent on it. */
 export async function gather(id: string): Promise<Evidence | null> {
   const io = {} as any, safe = (p: Promise<any>) => p.then((r) => (r?.error ? null : r)).catch(() => null);
-  const [facts, past, safety, exit] = await Promise.all([safe(runMarketTool("crypto_facts", { coins: [id] }, io)), safe(runMarketTool("crypto_outlook", { coins: [...new Set([id, "bitcoin"])] }, io)), safe(runCryptoTool("crypto_safety", { coin: id })), safe(runCryptoTool("crypto_exit", { coin: id, amounts_gbp: [1000, 10_000] }))]);
+  const [facts, past, safety, exit, early] = await Promise.all([safe(runMarketTool("crypto_facts", { coins: [id] }, io)), safe(runMarketTool("crypto_outlook", { coins: [...new Set([id, "bitcoin"])] }, io)), safe(runCryptoTool("crypto_safety", { coin: id })), safe(runCryptoTool("crypto_exit", { coin: id, amounts_gbp: [1000, 10_000] })), safe(runCryptoTool("early_signs", { coin: id }))]);
   const coin = facts?.coins?.find((c: any) => c.id === id); if (!coin?.price_gbp) return null;
-  const own = past?.coins?.find((c: any) => c.id === id && !c.error), missing = [!own && "price history", !safety && "safety record", !exit && "order books"].filter((x): x is string => !!x);
+  const own = past?.coins?.find((c: any) => c.id === id && !c.error), missing = [!own && "price history", !safety && "safety record", !exit && "order books", !early && "early evidence"].filter((x): x is string => !!x);
   const cap = !own ? "Its price history couldn't be checked." : exit?.on_exchanges_checked === false ? "No matching order book was found at the exchanges checked, so it may be hard to sell." : null;
-  return { name: String(coin.name ?? id), price: coin.price_gbp, missing, cap, sources: [...new Set([...(coin.sources ?? []), own?.source, ...(safety?.sources ?? [])].filter(Boolean))].slice(0, 10) as string[],
-    text: [["SIZE, SUPPLY, TRADING AND FEES", coin], ["PRICE HISTORY, WITH BITCOIN", past], ["SAFETY RECORD", safety], ["COULD IT BE SOLD", exit]].map(([h, v]) => `${h}\n${v ? JSON.stringify(v) : "Not available"}`).join("\n\n").slice(0, 24_000) };
+  return { name: String(coin.name ?? id), price: coin.price_gbp, missing, cap, sources: [...new Set([...(coin.sources ?? []), own?.source, ...(safety?.sources ?? []), ...(early?.sources ?? [])].filter(Boolean))].slice(0, 16) as string[],
+    text: [["SIZE, SUPPLY, TRADING AND FEES", coin], ["PRICE HISTORY, WITH BITCOIN", past], ["SAFETY RECORD", safety], ["COULD IT BE SOLD", exit], ["EARLY PUBLIC EVIDENCE: FILINGS, VOTES, EXCHANGES, BORROWED BETS, USE AGAINST PRICE", early]].map(([h, v]) => `${h}\n${v ? JSON.stringify(v) : "Not available"}`).join("\n\n").slice(0, 32_000) };
 }
 
 export const marcusPrompt = (e: Evidence) => [{ role: "system", content: `You are Marcus, the investment analyst at Stanford Berkswell, a small UK firm that researches cryptoassets.\n${CRYPTO_ANALYST}\n\n${RULES}` }, { role: "user", content: `COIN: ${e.name}\nREAD ON: ${new Date().toISOString().slice(0, 10)}\n\n${e.text}\n\nWhat do you make of it?` }];
