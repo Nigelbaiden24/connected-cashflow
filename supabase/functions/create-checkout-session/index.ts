@@ -16,13 +16,8 @@ const FINANCE = {
   ADDON_MONTHLY: Math.ceil((1200 / 12) * 1.2), // 120
 };
 
-const INVESTOR = {
-  MONTHLY: 50,
-  ANNUAL_MONTHLY: 40,
-  INCLUDED_PRODUCTS: 3,
-  ADDON_MONTHLY: 10,
-  ADDON_ANNUAL: 8,
-};
+// One membership: market alerts and research & intelligence together, charged once a year. Mirrors investorPlan.ts on the site.
+const MEMBERSHIP_ANNUAL_GBP = 749;
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -73,13 +68,8 @@ serve(async (req) => {
       unitAmount = Math.round((seatTotal + addonTotal) * 100);
       productLabel = `FlowPulse Finance — ${seats} seat${seats > 1 ? 's' : ''}, ${productCount} product${productCount !== 1 ? 's' : ''}`;
     } else {
-      const base = billingAnnual ? INVESTOR.ANNUAL_MONTHLY : INVESTOR.MONTHLY;
-      const addonCount = Math.max(0, productCount - INVESTOR.INCLUDED_PRODUCTS);
-      const addonPrice = billingAnnual ? INVESTOR.ADDON_ANNUAL : INVESTOR.ADDON_MONTHLY;
-      const monthlyTotal = base + addonCount * addonPrice;
-      const total = billingAnnual ? monthlyTotal * 12 : monthlyTotal;
-      unitAmount = Math.round(total * 100);
-      productLabel = `FlowPulse Investor — ${productCount} product${productCount !== 1 ? 's' : ''}`;
+      unitAmount = MEMBERSHIP_ANNUAL_GBP * 100; interval = 'year';
+      productLabel = 'FlowPulse membership: market alerts and research & intelligence, one year';
     }
 
     if (unitAmount <= 0) throw new Error('Invalid pricing computed');
@@ -111,7 +101,7 @@ serve(async (req) => {
         ...(who?.user?.id ? { user_id: who.user.id } : {}),
         plan_name: planName,
         platform,
-        billing: billingAnnual ? 'annual' : 'monthly',
+        billing: interval === 'year' ? 'annual' : 'monthly',
         product_count: String(productCount),
         seat_count: String(seatCount),
       },

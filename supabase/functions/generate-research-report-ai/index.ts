@@ -1,6 +1,7 @@
 // AI-powered research report generator (HTTP entry point). Administrators and FlowPulse's own functions only.
 // Company reports are written while the caller waits. Crypto reports start at once, are written from live figures in the background,
 // checked by the CIO and corrected, and are left in the drafts for the owner. Stages: { measure | write | check | revise: id }. A stopped check starts again with { resume: id }.
+import { CRYPTO_ONLY } from "../_shared/cryptoMode.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { identify } from "../_shared/guard.ts";
 import { begin, check, measure, resume, revise, write } from "../_shared/reportDesk.ts";
@@ -41,6 +42,7 @@ Deno.serve(async (req) => {
       return json({ success: true, started: true, id: row.id });
     }
 
+    if (CRYPTO_ONLY) return json({ success: false, held: true, error: "FlowPulse covers crypto only, so stock reports are switched off. Nothing was spent." });
     const result = await runGeneration({ assetType: "stock", topic, ticker, extraUrls, createdBy: by, admin, reportType: body.reportType });
     return json({ success: true, ...result });
   } catch (e) {

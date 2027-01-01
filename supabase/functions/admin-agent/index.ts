@@ -15,7 +15,7 @@ import { XRAY_BRIEF, XRAY_NAMES, XRAY_TOOLS, XrayDesk } from "../_shared/xray/de
 import { LAB_ACTION_NAMES, LAB_BRIEF, LAB_NAMES, LAB_TOOLS, LabDesk, runLabAction } from "../_shared/lab/desk.ts";
 import { challenge } from "../_shared/lab/critic.ts";
 import { CALL_NAMES, CALL_TOOLS, runCall } from "../_shared/agentCalls.ts";
-import { cryptoBrief, cryptoOnly, FULL_TOOLKIT, inCryptoMode } from "../_shared/cryptoMode.ts";
+import { CRYPTO_ONLY, cryptoBrief, inCryptoMode, offSubject } from "../_shared/cryptoMode.ts";
 import { LOOK_BRIEF, takeLook } from "../_shared/replyLook.ts";
 import { BEST, OLDER } from "../_shared/models.ts";
 import { CIO_BRIEF, CIO_NAMES, CIO_NOTE, CIO_TOOLS, CIO_USES, CioDesk } from "../_shared/cio/desk.ts";
@@ -468,12 +468,12 @@ Deno.serve(async (req) => {
     let PRO = BEST; const model = body?.deep ? "deep" : "google/gemini-2.5-flash";
     const context = typeof body?.context === "string" ? `\n\nThe admin is currently on the "${body.context.slice(0, 60)}" tab.` : "";
     // A crypto question carries only the crypto training and tools. The rest was being paid for on every step.
-    const meeting = body?.context === "team-meeting"; let narrow = expert && !cio && !meeting && cryptoOnly(history.filter((m: any) => m.role === "user").map((m: any) => m.content));
-    const system = (small: boolean) => `${cio ? CIO_BRIEF : !expert ? PLAYBOOK : small || meeting ? cryptoBrief(EXPERT_BRIEF) + CIO_NOTE + SEND_BRIEF : EXPERT_BRIEF + DESK_BRIEF + INTEL_BRIEF + OFFICIAL_BRIEF + XRAY_BRIEF + LAB_BRIEF + AFRICA_BRIEF + CIO_NOTE + SEND_BRIEF}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}${meeting ? "" : LOOK_BRIEF}`;
+    const meeting = body?.context === "team-meeting", narrow = CRYPTO_ONLY && expert && !cio && !meeting;
+    const system = (small: boolean) => `${cio ? CIO_BRIEF : !expert ? PLAYBOOK : small || meeting ? cryptoBrief(EXPERT_BRIEF) + SEND_BRIEF : EXPERT_BRIEF + DESK_BRIEF + INTEL_BRIEF + OFFICIAL_BRIEF + XRAY_BRIEF + LAB_BRIEF + AFRICA_BRIEF + CIO_NOTE + SEND_BRIEF}\n\nToday is ${new Date().toISOString().slice(0, 10)}.${context}${meeting ? "" : LOOK_BRIEF}`;
     const messages: any[] = [{ role: "system", content: system(narrow) }, ...history];
     const all = [...READ_TOOLS, ...ACTION_TOOLS], every = [...EXPERT_TOOLS, ...CALL_TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema } })), ...DESK_TOOLS, ...INTEL_TOOLS, ...OFFICIAL_TOOLS, ...XRAY_TOOLS, ...LAB_TOOLS, ...AFRICA_TOOLS, ...CIO_TOOLS, ...all.filter((t) => EXPERT_SHARES.has(t.function.name))];
     const sends = (n: string) => DESK_ACTION_NAMES.has(n) || SEND_ACTION_NAMES.has(n) || SEND_READ_NAMES.has(n);
-    let tools: any[] = meeting ? every.filter((t) => MEETING_READS.has(t.function.name)) : cio ? every.filter((t) => CIO_USES.has(t.function.name)) : narrow ? [...every.filter((t) => inCryptoMode(t.function.name, sends)), FULL_TOOLKIT] : expert ? every : all, allowed = new Set(tools.map((t) => t.function.name));
+    const tools: any[] = meeting ? every.filter((t) => MEETING_READS.has(t.function.name)) : cio ? every.filter((t) => CIO_USES.has(t.function.name)) : narrow ? every.filter((t) => inCryptoMode(t.function.name, sends)) : expert ? every : all, allowed = new Set(tools.map((t) => t.function.name));
     const session = new ExpertSession(sb, auth, caller.userId);
     for (const m of history) session.meet(m.content);
     const conversation = /^[0-9a-f-]{36}$/i.test(String(body?.conversation_id)) ? String(body.conversation_id) : null, desk = new Desk(sb, auth, caller.userId, session, conversation), chief = new CioDesk(sb, caller.userId, session), lab = new LabDesk(sb, caller.userId, session), intel = new OpportunityDesk(sb, caller.userId, session, conversation, (c) => challenge(c)), xray = new XrayDesk(session, (doc, kind, title, n) => desk.saveDoc(doc, kind, title, n), { valuation: (n) => lab.valuation(n), challenge: (c) => challenge(c), keep: (x, view, id) => lab.keep(x, view, id) });
@@ -509,7 +509,8 @@ Deno.serve(async (req) => {
           let args: any = {};
           try { args = JSON.parse(call.function?.arguments || "{}"); } catch { /* empty */ }
           let result: any;
-          if (name === "full_toolkit" && narrow) { narrow = false; tools = every; allowed = new Set(every.map((t) => t.function.name)); messages[0] = { role: "system", content: system(false) }; steps_done.push(stepLabel(name, args)); result = { ready: true }; }
+          const outside = expert ? offSubject(args) : null;
+          if (outside) result = { error: outside };
           else if (!allowed.has(name)) result = { error: "That tool isn't available here." };
           else if (CALL_NAMES.has(name)) { activity.push(name); steps_done.push(stepLabel(name, args)); result = await runCall(createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } }), caller.userId, name, args).catch((e) => ({ error: (e as Error).message })); }
           else if (name === "open_admin_tab") {

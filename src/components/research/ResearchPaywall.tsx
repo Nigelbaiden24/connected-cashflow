@@ -4,7 +4,7 @@ import { ArrowRight, BadgeCheck, Check, CreditCard, FileText, Lock, ShieldCheck,
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ReportFrontPage, type FrontPageReport } from "@/components/research/ReportFrontPage";
-import { ANNUAL_PRICE, MONTHLY_PRICE_MONTHLY } from "@/lib/investorPlan";
+import { ANNUAL_PRICE } from "@/lib/investorPlan";
 
 export interface PreviewImage { page: number; width: number; height: number; data: string }
 
@@ -83,17 +83,9 @@ export function ReportPaywallDialog({ report, viewer, open, onOpenChange, onSign
               ))}
             </ul>
 
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <button onClick={subscribe} className="rounded-2xl border-2 border-amber-400 bg-amber-50/60 p-4 text-left transition hover:bg-amber-50">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">Annual · best value</p>
-                <p className="mt-1 text-2xl font-bold text-slate-900">£{ANNUAL_PRICE.toLocaleString("en-GB")}<span className="text-sm font-medium text-slate-500">/yr</span></p>
-                <p className="text-xs text-slate-500">≈ £{Math.round(ANNUAL_PRICE / 12)} a month</p>
-              </button>
-              <button onClick={subscribe} className="rounded-2xl border border-slate-200 p-4 text-left transition hover:border-slate-300 hover:bg-slate-50">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Monthly</p>
-                <p className="mt-1 text-2xl font-bold text-slate-900">£{MONTHLY_PRICE_MONTHLY}<span className="text-sm font-medium text-slate-500">/mo</span></p>
-                <p className="text-xs text-slate-500">Cancel anytime</p>
-              </button>
+            <div className="mt-6 rounded-2xl border-2 border-amber-400 bg-amber-50/60 p-4">
+              <p className="text-2xl font-bold text-slate-900">£{ANNUAL_PRICE}<span className="text-sm font-medium text-slate-500"> a year</span></p>
+              <p className="text-sm text-slate-600">Includes market alerts and all research</p>
             </div>
 
             <Button size="lg" onClick={subscribe}
@@ -144,7 +136,7 @@ export function VaultPaywall({ assetLabel, reportCount, sample, signedIn, onSubs
             </h3>
             <p className="mt-4 max-w-lg leading-relaxed text-slate-600">
               {reportCount > 0 ? `${reportCount} analyst report${reportCount === 1 ? " is" : "s are"} in the vault. ` : ""}
-              Subscribe to FlowPulse Investor from £{Math.round(ANNUAL_PRICE / 12)} a month (billed annually) to unlock them all.
+              Subscribe to FlowPulse for £{ANNUAL_PRICE} a year, with market alerts included, to unlock them all.
             </p>
             <ul className="mt-7 grid gap-3 sm:grid-cols-2">
               {FEATURES.map((f) => (
